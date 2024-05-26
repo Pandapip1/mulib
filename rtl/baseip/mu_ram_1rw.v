@@ -29,7 +29,6 @@ module mu_ram_1rw #(
     parameter AW = 12
 ) (
     input wire clk,
-    input wire rst_n,
     // Read port
     input wire [AW-1:0] addr,
     output wire [DW-1:0] rd,
@@ -42,17 +41,12 @@ module mu_ram_1rw #(
     reg [DW-1:0] mem [0:DEPTH-1];
     reg [DW-1:0] rd_reg;
 
-    always @(posedge clk, negedge rst_n) begin
-        if (!rst_n) begin
-            rd_reg <= 'd0;
+    always @(posedge clk) begin
+        if (we) begin
+            mem[addr] <= wr;
         end
-        else begin
-            if (we) begin
-                mem[addr] <= wr;
-            end
-            else if (re) begin
-                rd_reg <= mem[addr];
-            end
+        else if (re) begin
+            rd_reg <= mem[addr];
         end
     end
 

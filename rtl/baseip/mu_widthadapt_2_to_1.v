@@ -27,7 +27,7 @@ module mu_widthadapt_2_to_1 #(
     parameter OW = IW / 2
 ) (
     input  wire             clk,
-    input  wire             rst_n,
+    input  wire             rst,
     // Incoming port
     input  wire [IW-1:0]    wr_data,
     input  wire             wr_valid,
@@ -41,37 +41,36 @@ module mu_widthadapt_2_to_1 #(
     reg [IW-1:0] fifo;
     reg fifo_full;
     reg fifo_empty;
-    always @(posedge clk, negedge rst_n) begin
-        if (!rst_n) begin
-            fifo_full <= 1'b0;
-            fifo_empty <= 1'b1;
+    always @(posedge clk) begin
+        if (fifo_empty) begin
+            // Output invalid, if with valid input, fill input
+            if (wr_valid) begin
+                fifo <= wr_data;
+                fifo_empty <= 1'b0;
+                fifo_full <= 1'b1;
+            end
+        end
+        else if (fifo_full) begin
+            // Output valid, input not ready, if with valid output, shift
+            if (rd_ready) begin
+                fifo <= {fifo[OW-1:0], {OW{1'b0}}};
+                fifo_full <= 1'b0;
+            end
         end
         else begin
-            if (fifo_empty) begin
-                // Output invalid, if with valid input, fill input
-                if (wr_valid) begin
-                    fifo <= wr_data;
-                    fifo_empty <= 1'b0;
-                    fifo_full <= 1'b1;
-                end
+            // Half empty, output valid, input ready only if output is ready
+            if (rd_ready && wr_valid) begin
+                fifo <= wr_data;
+                fifo_full <= 1'b1;
             end
-            else if (fifo_full) begin
-                // Output valid, input not ready, if with valid output, shift
-                if (rd_ready) begin
-                    fifo <= {fifo[OW-1:0], {OW{1'b0}}};
-                    fifo_full <= 1'b0;
-                end
+            else if (rd_ready) begin
+                fifo_empty <= 1'b1;
             end
-            else begin
-                // Half empty, output valid, input ready only if output is ready
-                if (rd_ready && wr_valid) begin
-                    fifo <= wr_data;
-                    fifo_full <= 1'b1;
-                end
-                else if (rd_ready) begin
-                    fifo_empty <= 1'b1;
-                end
-            end
+        end
+
+        if (rst) begin
+            fifo_full <= 1'b0;
+            fifo_empty <= 1'b1;
         end
     end
 

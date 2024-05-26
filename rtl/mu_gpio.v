@@ -26,9 +26,9 @@
 //
 module mu_gpio (
     input  wire         clk,    // Clock
-    input  wire         rst_n,  // Asynchronous reset active low
+    input  wire         rst,    // Synchronous reset active high
     // APB device port for register access
-    `APB_SLAVE_IF
+    `APB_SLAVE_IF,
     // GPIO
     output wire [31:0]  gpio_out,
     input  wire [31:0]  gpio_in,
@@ -46,32 +46,31 @@ module mu_gpio (
     reg [31:0] gpio_oer;
 
     // APB access
-    always @(posedge clk, negedge rst_n) begin
-        if (!rst_n) begin
+    always @(posedge clk) begin
+        if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
+            case (s_apb_paddr[15:0])
+            GPIO_REG_ODR: gpio_odr <= s_apb_pwdata;
+            GPIO_REG_BSR: gpio_odr[s_apb_pwdata[4:0]] <= 1'b1;
+            GPIO_REG_BCR: gpio_odr[s_apb_pwdata[4:0]] <= 1'b0;
+            GPIO_REG_OER: gpio_oer <= s_apb_pwdata;
+            default: ; // nothing
+            endcase
+        end
+
+        if (rst) begin
             gpio_oer <= 32'd0;
             gpio_odr <= 32'd0;
-        end
-        else begin
-            if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
-                case (s_apb_paddr[15:0])
-                GPIO_REG_ODR: gpio_odr <= s_apb_pwdata;
-                GPIO_REG_BSR: gpio_odr[s_apb_pwdata[4:0]] <= 1'b1;
-                GPIO_REG_BCR: gpio_odr[s_apb_pwdata[4:0]] <= 1'b0;
-                GPIO_REG_OER: gpio_oer <= s_apb_pwdata;
-                default: ; // nothing
-                endcase
-            end
         end
     end
 
     assign s_apb_pready = 1'b1;
     reg [31:0] reg_rd;
     always @(*) begin
-        reg_rd = 32'hdeadbeef;
-        case (s_apb_paddr[15:0])
+        case ({s_apb_paddr[15:2], 2'b00})
         GPIO_REG_ODR: reg_rd = gpio_odr;
         GPIO_REG_IDR: reg_rd = gpio_idr;
         GPIO_REG_OER: reg_rd = gpio_oer;
+        default: reg_rd = 32'hdeadbeef;
         endcase
     end
     assign s_apb_prdata = reg_rd;

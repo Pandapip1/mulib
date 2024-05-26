@@ -24,26 +24,29 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 //
-module mu_axirddma (
-    input  wire                     clk,    // Clock
-    input  wire                     rst_n,  // Asynchronous reset active low
+module mu_axirddma #(
+    parameter AXI_AW = 32,
+    parameter AXI_DW = 64   // This module only works with 64-bit wide DW
+) (
+    input  wire                 clk,    // Clock
+    input  wire                 rst,    // Synchronous reset active high
     // AXI master port
-    `AXI_MASTER_IF(1) // IDW = 1
+    `AXI_MASTER_IF(AXI_AW, AXI_DW, 1),  // Doesn't really need ID
     // Data output
-    output wire [`AXI_DATAW-1:0]    rd_dout,
-    output wire                     rd_valid,
-    input  wire                     rd_ready,
+    output wire [AXI_DW-1:0]    rd_dout,
+    output wire                 rd_valid,
+    input  wire                 rd_ready,
     // Control
-    input  wire [`AXI_ADDRW-1:0]    ctl_startaddr,
-    input  wire [`AXI_ADDRW-1:0]    ctl_endaddr,
-    input  wire [7:0]               ctl_burstlen,
-    input  wire [7:0]               ctl_maxinflight,
-    input  wire                     ctl_trigger,
-    output reg                      ctl_busy,
-    output reg                      ctl_error
+    input  wire [AXI_AW-1:0]    ctl_startaddr,
+    input  wire [AXI_AW-1:0]    ctl_endaddr,
+    input  wire [7:0]           ctl_burstlen,
+    input  wire [7:0]           ctl_maxinflight,
+    input  wire                 ctl_trigger,
+    output reg                  ctl_busy,
+    output reg                  ctl_error
 );
 
-    localparam ARSIZE = $clog2(`AXI_DATAW / 8); // Pick data bus width
+    localparam ARSIZE = $clog2(AXI_DW / 8); // Pick data bus width
 
     // Tieoff AXI AW/W/B channel, not used
     assign m_axi_awid = 'd0;
@@ -58,7 +61,7 @@ module mu_axirddma (
     assign m_axi_wvalid = 'd0;
     assign m_axi_bready = 'd0;
 
-    reg [`AXI_ADDRW-1:0] araddr;
+    reg [AXI_AW-1:0] araddr;
     reg arvalid;
 
     assign m_axi_arid = 'd0; // This module doesn't use ID
@@ -76,66 +79,67 @@ module mu_axirddma (
 
     wire arhandshake = m_axi_arvalid && m_axi_arready;
     wire rburstfinish = m_axi_rvalid && m_axi_rready && m_axi_rlast;
-    wire [`AXI_ADDRW-1:0] araddr_next = araddr + {ctl_burstlen, {ARSIZE{1'b0}}};
+    /* verilator lint_off WIDTHEXPAND */
+    wire [AXI_AW-1:0] araddr_next = araddr + {ctl_burstlen, {ARSIZE{1'b0}}};
+    /* verilator lint_on WIDTHEXPAND */
     wire next_reached = araddr_next == ctl_endaddr;
     reg reachend_end;
     
-    always @(posedge clk, negedge rst_n) begin
-        if (!rst_n) begin
+    always @(posedge clk) begin
+        if (!ctl_busy) begin
+            // Not currently active
+            if (ctl_trigger) begin
+               inflight <= 'd0;
+               araddr <= ctl_startaddr;
+               arvalid <= 1'b1;
+               ctl_busy <= 1'b1;
+               ctl_error <= 1'b0; 
+               reachend_end <= 1'b0;
+            end
+        end
+        else begin
+            // Currently active
+
+            // Finish handshake
+            if (arhandshake) begin
+                arvalid <= 1'b0;
+            end
+
+            // Generate new request
+            if (!arvalid && !reachend_end && (inflight < ctl_maxinflight)) begin
+                araddr <= araddr_next;
+                if (next_reached)
+                    reachend_end <= 1'b1;
+                else
+                    arvalid <= 1'b1;
+            end
+
+            // Update inflight counter
+            if (arhandshake && !rburstfinish) begin
+                inflight <= inflight + 'd1;
+            end
+            else if (!arhandshake && rburstfinish) begin
+                inflight <= inflight - 'd1;
+            end
+
+            // Check accepted response
+            if (rburstfinish) begin
+                if (m_axi_rresp != `AXI_RESP_OKAY) begin
+                    ctl_error <= 1'b1;
+                end
+            end
+
+            // Check end condition
+            if (reachend_end && (inflight == 'd0)) begin
+                ctl_busy <= 1'b0;
+            end
+        end
+
+        if (rst) begin
             araddr <= 'd0;
             arvalid <= 1'b0;
             ctl_busy <= 1'b0;
             ctl_error <= 1'b0;
-        end
-        else begin
-            if (!ctl_busy) begin
-                // Not currently active
-                if (ctl_trigger) begin
-                   inflight <= 'd0;
-                   araddr <= ctl_startaddr;
-                   arvalid <= 1'b1;
-                   ctl_busy <= 1'b1;
-                   ctl_error <= 1'b0; 
-                   reachend_end <= 1'b0;
-                end
-            end
-            else begin
-                // Currently active
-
-                // Finish handshake
-                if (arhandshake) begin
-                    arvalid <= 1'b0;
-                end
-
-                // Generate new request
-                if (!arvalid && !reachend_end && (inflight < ctl_maxinflight)) begin
-                    araddr <= araddr_next;
-                    if (next_reached)
-                        reachend_end <= 1'b1;
-                    else
-                        arvalid <= 1'b1;
-                end
-
-                // Update inflight counter
-                if (arhandshake && !rburstfinish) begin
-                    inflight <= inflight + 'd1;
-                end
-                else if (!arhandshake && rburstfinish) begin
-                    inflight <= inflight - 'd1;
-                end
-
-                // Check accepted response
-                if (rburstfinish) begin
-                    if (m_axi_rresp != `AXI_RESP_OKAY) begin
-                        ctl_error <= 1'b1;
-                    end
-                end
-
-                // Check end condition
-                if (reachend_end && (inflight == 'd0)) begin
-                    ctl_busy <= 1'b0;
-                end
-            end
         end
     end
 

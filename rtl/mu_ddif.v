@@ -24,14 +24,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 //
-module mu_ddif (
+module mu_ddif #(
+    parameter AXI_AW = 32,
+    parameter AXI_DW = 64   // This module only works with 64-bit wide DW
+) (
     input  wire         clk,        // Clock
     input  wire         clk_pix,    // Pixel clock
-    input  wire         rst_n,      // Asynchronous reset active low
+    input  wire         rst,
+    input  wire         rst_pix,
 	// APB device port for register access
-    `APB_SLAVE_IF
+    `APB_SLAVE_IF,
 	// AXI host port for direct memory access
-    `AXI_MASTER_IF(1) // IDW = 1
+    `AXI_MASTER_IF(AXI_AW, AXI_DW, 1), // Doesn't really need ID
 	// Display interface
     input  wire         dpi_ext_vsync,
     output wire         dpi_pixclk,
@@ -53,40 +57,39 @@ module mu_ddif (
     localparam DDIF_REG_ENDADDR_H   = 16'h2C;
 
     /* verilator lint_off UNUSEDSIGNAL */
-    reg [22:0] ddif_dcctl;
+    reg [19:0] ddif_dcctl;
     reg [15:0] ddif_dmactl;
-    reg [31:0] ddif_startaddr_l;
-    reg [31:0] ddif_startaddr_h;
-    reg [31:0] ddif_endaddr_l;
-    reg [31:0] ddif_endaddr_h;
     reg [23:0] ddif_vporch;
     reg [11:0] ddif_vact;
     reg [23:0] ddif_hporch;
     reg [11:0] ddif_hact;
+    reg [31:0] ddif_startaddr_l;
+    reg [31:0] ddif_startaddr_h;
+    reg [31:0] ddif_endaddr_l;
+    reg [31:0] ddif_endaddr_h;
     /* verilator lint_on UNUSEDSIGNAL */
 
     // APB Access
-    always @(posedge clk, negedge rst_n) begin
-        if (!rst_n) begin
-            ddif_dcctl <= 23'd0;
-            ddif_dmactl <= 16'd0;
+    always @(posedge clk) begin
+        if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
+            case (s_apb_paddr[15:0])
+            DDIF_REG_DCCTL: ddif_dcctl <= s_apb_pwdata[19:0];
+            DDIF_REG_DMACTL: ddif_dmactl <= s_apb_pwdata[15:0];
+            DDIF_REG_VPORCH: ddif_vporch <= s_apb_pwdata[23:0];
+            DDIF_REG_VACT: ddif_vact <= s_apb_pwdata[11:0];
+            DDIF_REG_HPORCH: ddif_hporch <= s_apb_pwdata[23:0];
+            DDIF_REG_HACT: ddif_hact <= s_apb_pwdata[11:0];
+            DDIF_REG_STARTADDR_L: ddif_startaddr_l <= s_apb_pwdata;
+            DDIF_REG_STARTADDR_H: ddif_startaddr_h <= s_apb_pwdata;
+            DDIF_REG_ENDADDR_L: ddif_endaddr_l <= s_apb_pwdata;
+            DDIF_REG_ENDADDR_H: ddif_endaddr_h <= s_apb_pwdata;
+            default: ; // nothing
+            endcase
         end
-        else begin
-            if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
-                case (s_apb_paddr[15:0])
-                DDIF_REG_DCCTL: ddif_dcctl <= s_apb_pwdata[19:0];
-                DDIF_REG_DMACTL: ddif_dmactl <= s_apb_pwdata[15:0];
-                DDIF_REG_VPORCH: ddif_vporch <= s_apb_pwdata[23:0];
-                DDIF_REG_VACT: ddif_vact <= s_apb_pwdata[11:0];
-                DDIF_REG_HPORCH: ddif_hporch <= s_apb_pwdata[23:0];
-                DDIF_REG_HACT: ddif_hact <= s_apb_pwdata[11:0];
-                DDIF_REG_STARTADDR_L: ddif_startaddr_l <= s_apb_pwdata;
-                DDIF_REG_STARTADDR_H: ddif_startaddr_h <= s_apb_pwdata;
-                DDIF_REG_ENDADDR_L: ddif_endaddr_l <= s_apb_pwdata;
-                DDIF_REG_ENDADDR_H: ddif_endaddr_h <= s_apb_pwdata;
-                default: ; // nothing
-                endcase
-            end
+
+        if (rst) begin
+            ddif_dcctl <= 20'd0;
+            ddif_dmactl <= 16'd0;
         end
     end
 
@@ -94,7 +97,7 @@ module mu_ddif (
     reg [31:0] reg_rd;
     always @(*) begin
         case (s_apb_paddr[15:0])
-        DDIF_REG_DCCTL: reg_rd = {9'd0, ddif_dcctl};
+        DDIF_REG_DCCTL: reg_rd = {12'd0, ddif_dcctl};
         DDIF_REG_DMACTL: reg_rd = {16'd0, ddif_dmactl};
         DDIF_REG_VPORCH: reg_rd = {8'd0, ddif_vporch};
         DDIF_REG_VACT: reg_rd = {20'd0, ddif_vact};
@@ -110,28 +113,42 @@ module mu_ddif (
     assign s_apb_prdata = reg_rd;
 
     // Register fields
-    wire tgen_en = ddif_dcctl[0];
-    wire tgen_use_ext_vsync = ddif_dcctl[1];
-    wire [7:0] tgen_ext_vsync_delay = ddif_dcctl[15:8];
-    wire tgen_vsync_pol = ddif_dcctl[16];
-    wire tgen_hsync_pol = ddif_dcctl[17];
-    wire tgen_den_pol = ddif_dcctl[18];
-    wire tgen_pclk_pol = ddif_dcctl[19];
-    wire dc_swap_32b = ddif_dcctl[20]; // 0 - low 32b first, 1 - high 32b first
-    wire dc_swap_rgbx = ddif_dcctl[21]; // 0 - xrgb, 1 - rgbx
-    wire dc_swap_bgr = ddif_dcctl[22]; // 0 - rgb, 1 - bgr
-
-    wire [7:0] vfp = ddif_vporch[7:0];
-    wire [7:0] vsync = ddif_vporch[15:8];
-    wire [7:0] vbp = ddif_vporch[23:16];
-    wire [11:0] vact = ddif_vact[11:0];
-    wire [7:0] hfp = ddif_hporch[7:0];
-    wire [7:0] hsync = ddif_hporch[15:8];
-    wire [7:0] hbp = ddif_hporch[23:16];
-    wire [11:0] hact = ddif_hact[11:0];
-
+    // Fields used in clk domain
+    wire tgen_en_apb_clock = ddif_dcctl[0];
+    wire dc_swap_32b = ddif_dcctl[2]; // 0 - low 32b first, 1 - high 32b first
+    wire dc_swap_rgbx = ddif_dcctl[3]; // 0 - xrgb, 1 - rgbx
+    wire dc_swap_bgr = ddif_dcctl[4]; // 0 - rgb, 1 - bgr
     wire [7:0] ctl_burstlen = ddif_dmactl[7:0];
     wire [7:0] ctl_maxinflight = ddif_dmactl[15:8];
+
+    // Fields used in clk_pix domain
+    wire [19:0] ddif_dcctl_clk_pix;
+    wire [23:0] ddif_vporch_clk_pix;
+    wire [11:0] ddif_vact_clk_pix;
+    wire [23:0] ddif_hporch_clk_pix;
+    wire [11:0] ddif_hact_clk_pix;
+    mu_dbsync #(20) dcctl_sync (clk_pix, epdif_dcctl, epdif_dcctl_clk_pix);
+    mu_dbsync #(24) vporch_sync (clk_pix, epdif_vporch, epdif_vporch_clk_pix);
+    mu_dbsync #(12) vact_sync (clk_pix, epdif_vact, epdif_vact_clk_pix);
+    mu_dbsync #(24) hporch_sync (clk_pix, epdif_hporch, epdif_hporch_clk_pix);
+    mu_dbsync #(12) hact_sync (clk_pix, epdif_hact, epdif_hact_clk_pix);
+
+    wire tgen_en = ddif_dcctl_clk_pix[0];
+    wire tgen_use_ext_vsync = ddif_dcctl_clk_pix[1];
+    wire [7:0] tgen_ext_vsync_delay = ddif_dcctl_clk_pix[15:8];
+    wire tgen_vsync_pol = ddif_dcctl_clk_pix[16];
+    wire tgen_hsync_pol = ddif_dcctl_clk_pix[17];
+    wire tgen_den_pol = ddif_dcctl_clk_pix[18];
+    wire tgen_pclk_pol = ddif_dcctl_clk_pix[19];
+
+    wire [7:0] vfp = ddif_vporch_clk_pix[7:0];
+    wire [7:0] vsync = ddif_vporch_clk_pix[15:8];
+    wire [7:0] vbp = ddif_vporch_clk_pix[23:16];
+    wire [11:0] vact = ddif_vact_clk_pix[11:0];
+    wire [7:0] hfp = ddif_hporch_clk_pix[7:0];
+    wire [7:0] hsync = ddif_hporch_clk_pix[15:8];
+    wire [7:0] hbp = ddif_hporch_clk_pix[23:16];
+    wire [11:0] hact = ddif_hact_clk_pix[11:0];
 
     // Timing Gen
     /* verilator lint_off WIDTHEXPAND */
@@ -147,61 +164,60 @@ module mu_ddif (
     localparam SCAN_WAITING = 2'd1;
     localparam SCAN_RUNNING = 2'd2;
 
-    always @(posedge clk, negedge rst_n) begin
-        if (!rst_n) begin
-            scan_state <= SCAN_IDLE;
+    always @(posedge clk_pix) begin
+        case (scan_state)
+        SCAN_IDLE: begin
+            if (tgen_en && (!tgen_use_ext_vsync || dpi_ext_vsync)) begin
+                scan_state <= SCAN_WAITING;
+                ctl_trigger <= 1'b1;
+            end
             scan_h_cnt <= 0;
             scan_v_cnt <= 0;
         end
-        else begin
-            case (scan_state)
-            SCAN_IDLE: begin
-                if (tgen_en && (!tgen_use_ext_vsync || dpi_ext_vsync)) begin
-                    scan_state <= SCAN_WAITING;
-                    ctl_trigger <= 1'b1;
-                end
+        SCAN_WAITING: begin
+            if (scan_h_cnt == {5'd0, tgen_ext_vsync_delay}) begin
+                scan_state <= SCAN_RUNNING;
                 scan_h_cnt <= 0;
-                scan_v_cnt <= 0;
             end
-            SCAN_WAITING: begin
-                if (scan_h_cnt == {5'd0, tgen_ext_vsync_delay}) begin
-                    scan_state <= SCAN_RUNNING;
-                    scan_h_cnt <= 0;
-                end
-                else begin
-                    scan_h_cnt <= scan_h_cnt + 1;
-                end
-                ctl_trigger <= 1'b0;
+            else begin
+                scan_h_cnt <= scan_h_cnt + 1;
             end
-            SCAN_RUNNING: begin
-                ctl_trigger <= 1'b0;
-                if (scan_h_cnt == htotal - 1) begin
-                    if (scan_v_cnt == vtotal - 1) begin
-                        if (tgen_use_ext_vsync) begin
-                            scan_state <= SCAN_IDLE;
-                        end
-                        else begin
-                            // Immediately restart if external Vsync is not used
-                            ctl_trigger <= 1'b1;
-                            scan_h_cnt <= 'd0;
-                            scan_v_cnt <= 'd0;
-                        end
+            ctl_trigger <= 1'b0;
+        end
+        SCAN_RUNNING: begin
+            ctl_trigger <= 1'b0;
+            if (scan_h_cnt == htotal - 1) begin
+                if (scan_v_cnt == vtotal - 1) begin
+                    if (tgen_use_ext_vsync) begin
+                        scan_state <= SCAN_IDLE;
                     end
                     else begin
-                        scan_h_cnt <= 0;
-                        scan_v_cnt <= scan_v_cnt + 1;
+                        // Immediately restart if external Vsync is not used
+                        ctl_trigger <= 1'b1;
+                        scan_h_cnt <= 'd0;
+                        scan_v_cnt <= 'd0;
                     end
                 end
                 else begin
-                    scan_h_cnt <= scan_h_cnt + 1;
+                    scan_h_cnt <= 0;
+                    scan_v_cnt <= scan_v_cnt + 1;
                 end
             end
-            default: begin
-                // Invalid state
-                $display("Scan FSM in invalid state");
-                scan_state <= SCAN_IDLE;
+            else begin
+                scan_h_cnt <= scan_h_cnt + 1;
             end
-            endcase
+        end
+        default: begin
+            // Invalid state
+            $display("Scan FSM in invalid state");
+            scan_state <= SCAN_IDLE;
+        end
+        endcase
+
+        if (rst) begin
+            scan_state <= SCAN_IDLE;
+            scan_h_cnt <= 0;
+            scan_v_cnt <= 0;
         end
     end
 
@@ -230,22 +246,22 @@ module mu_ddif (
     wire scan_in_act = scan_in_vact && scan_in_hact;
 
     // DMA Data output
-    wire [`AXI_DATAW-1:0] dmard_dout;
+    wire [AXI_DW-1:0] dmard_dout;
     wire dmard_valid;
     wire dmard_ready;
     // DMA Control
-    wire [`AXI_ADDRW-1:0] ctl_startaddr;
-    wire [`AXI_ADDRW-1:0] ctl_endaddr;
+    wire [AXI_AW-1:0] ctl_startaddr;
+    wire [AXI_AW-1:0] ctl_endaddr;
     generate
-        if (`AXI_ADDRW > 32) begin: gen_addr_64
+        if (AXI_AW > 32) begin: gen_addr_64
             assign ctl_startaddr =
-                {ddif_startaddr_h[`AXI_ADDRW-32-1:0], ddif_startaddr_l};
+                {ddif_startaddr_h[AXI_AW-32-1:0], ddif_startaddr_l};
             assign ctl_endaddr =
-                {ddif_endaddr_h[`AXI_ADDRW-32-1:0], ddif_endaddr_l};
+                {ddif_endaddr_h[AXI_AW-32-1:0], ddif_endaddr_l};
         end
         else begin: gen_addr_32
-            assign ctl_startaddr = ddif_startaddr_l[`AXI_ADDRW-1:0];
-            assign ctl_endaddr = ddif_endaddr_l[`AXI_ADDRW-1:0];
+            assign ctl_startaddr = ddif_startaddr_l[AXI_AW-1:0];
+            assign ctl_endaddr = ddif_endaddr_l[AXI_AW-1:0];
         end
     endgenerate
 
@@ -254,12 +270,15 @@ module mu_ddif (
     wire ctl_done;
     wire ctl_error;
 
-    wire rddma_rstn = tgen_en;
+    wire ctl_trigger_apb_clk;
+    mu_dsync trigger_sync (clk, ctl_trigger, ctl_trigger_apb_clk);
+
+    wire rddma_rstn = tgen_en_apb_clock;
 
     mu_axirddma mu_axirddma (
         .clk(clk),
-        .rst_n(rddma_rstn),
-        `AXI_CONN(m_, m_)
+        .rst(rst),
+        `AXI_CONN(m_, m_),
         // Data output
         .rd_dout(dmard_dout),
         .rd_valid(dmard_valid),
@@ -269,7 +288,7 @@ module mu_ddif (
         .ctl_endaddr(ctl_endaddr),
         .ctl_burstlen(ctl_burstlen),
         .ctl_maxinflight(ctl_maxinflight),
-        .ctl_trigger(ctl_trigger),
+        .ctl_trigger(ctl_trigger_apb_clk),
         .ctl_busy(ctl_busy),
         .ctl_error(ctl_error)
     ); 
@@ -288,7 +307,7 @@ module mu_ddif (
         .OW(24)
     ) pix_width_adapt (
         .clk(clk),
-        .rst_n(rddma_rstn),
+        .rst(rst),
         // Incoming port
         .wr_data(dmard_pix),
         .wr_valid(dmard_valid),
@@ -304,33 +323,17 @@ module mu_ddif (
     wire scan_fifo_valid;
     mu_fifo_async #(.DW(24), .DEPTH(512)) pixel_fifo (
         .wr_clk(clk),
-        .wr_nreset(rddma_rstn),
+        .wr_nreset(!rst),
         .wr_din(dmapix_data),
         .wr_valid(dmapix_valid),
         .wr_ready(dmapix_ready),
         .wr_full(),
         .rd_clk(clk_pix),
-        .rd_nreset(rddma_rstn),
+        .rd_nreset(!rst_pix),
         .rd_dout(scan_pixel),
         .rd_ready(scan_in_act),
         .rd_valid(scan_fifo_valid)
     );
-
-    // Debug
-    reg [31:0] push_cntr;
-    reg [31:0] pop_cntr;
-    always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            push_cntr <= 'd0;
-            pop_cntr <= 'd0;
-        end
-        else begin
-            if (dmapix_valid && dmapix_ready)
-                push_cntr <= push_cntr + 'd1;
-            if (scan_in_act && scan_fifo_valid)
-                pop_cntr <= pop_cntr + 'd1;
-        end
-    end
 
     // Signal output
     always @(posedge clk_pix) begin

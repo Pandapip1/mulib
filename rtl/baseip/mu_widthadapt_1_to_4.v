@@ -27,7 +27,7 @@ module mu_widthadapt_1_to_4 #(
     parameter OW = IW * 4
 ) (
     input  wire             clk,
-    input  wire             rst_n,
+    input  wire             rst,
     // Incoming port
     input  wire [IW-1:0]    wr_data,
     input  wire             wr_valid,
@@ -49,29 +49,28 @@ module mu_widthadapt_1_to_4 #(
             (fifo_level == 1) ? {fifo[OW-1:IW*3], wr_data, {(IW*2){1'b0}}} :
             ((fifo_level == 0) || (fifo_level == 4)) ? {wr_data, {(IW*3){1'b0}}} : 'bx;
 
-    always @(posedge clk, negedge rst_n) begin
-        if (!rst_n) begin
-            fifo_level <= 0;
+    always @(posedge clk) begin
+        if (fifo_full) begin
+            if (rd_ready && wr_valid) begin
+                // Output ready, input valid, shiftin new data
+                fifo <= new_data;
+                fifo_level <= 1;
+            end
+            else if (rd_ready) begin
+                // Output ready, no input, output data
+                fifo_level <= 0;
+            end
         end
         else begin
-            if (fifo_full) begin
-                if (rd_ready && wr_valid) begin
-                    // Output ready, input valid, shiftin new data
-                    fifo <= new_data;
-                    fifo_level <= 1;
-                end
-                else if (rd_ready) begin
-                    // Output ready, no input, output data
-                    fifo_level <= 0;
-                end
+            // Not full, output not valid, input ready
+            if (wr_valid) begin
+                fifo <= new_data;
+                fifo_level <= fifo_level + 1;
             end
-            else begin
-                // Not full, output not valid, input ready
-                if (wr_valid) begin
-                    fifo <= new_data;
-                    fifo_level <= fifo_level + 1;
-                end
-            end
+        end
+
+        if (rst) begin
+            fifo_level <= 0;
         end
     end
 

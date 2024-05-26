@@ -27,9 +27,10 @@
 module mu_dsitx (
     input  wire         clk,        // Clock
     input  wire         clk_pix,    // Pixel clock
-    input  wire         rst_n,      // Asynchronous reset active low
+    input  wire         rst,
+    input  wire         rst_pix,
     // APB device port for register access
-    `APB_SLAVE_IF
+    `APB_SLAVE_IF,
     // Display input interface
     input  wire         dpi_vsync,
     input  wire         dpi_hsync,

@@ -25,14 +25,15 @@
 // SOFTWARE.
 //
 module mu_drsync (
-    input  clk,    // clock
-    input  in,     // input data
-    input  nreset, // async active low reset
-    output out     // synchronized data
+    input  wire clk,    // clock
+    input  wire in,     // input data
+    input  wire nreset, // async active low reset
+    output wire out     // synchronized data
 );
 
     localparam STAGES = 2;
 
+    (* srl_style = "register" *)
     reg [STAGES-1:0] shiftreg;
 
     always @(posedge clk or negedge nreset)

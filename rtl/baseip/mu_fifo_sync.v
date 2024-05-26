@@ -28,7 +28,7 @@ module mu_fifo_sync #(
     parameter DEPTH = 4
 ) (
     input  wire             clk,
-    input  wire             rst_n,
+    input  wire             rst,
     input  wire [DW-1:0]    wr_data,
     input  wire             wr_valid,
     output wire             wr_ready,
@@ -53,23 +53,22 @@ module mu_fifo_sync #(
     wire fifo_almost_full = fifo_level == DEPTH - 1;
     wire fifo_full = fifo_level == DEPTH;
 
-    always @(posedge clk, negedge rst_n) begin
-        if (!rst_n) begin
+    always @(posedge clk) begin
+        if (wr_ready && wr_valid)
+            fifo[wr_ptr] <= wr_data;
+        if (wr_active && !rd_active)
+            fifo_level <= fifo_level + 1;
+        else if (!wr_active && rd_active)
+            fifo_level <= fifo_level - 1;
+        if (wr_active)
+            wr_ptr <= wr_ptr + 1;
+        if (rd_active)
+            rd_ptr <= rd_ptr + 1;
+
+        if (rst) begin
             wr_ptr <= 0;
             rd_ptr <= 0;
             fifo_level <= 0;
-        end
-        else begin
-            if (wr_ready && wr_valid)
-                fifo[wr_ptr] <= wr_data;
-            if (wr_active && !rd_active)
-                fifo_level <= fifo_level + 1;
-            else if (!wr_active && rd_active)
-                fifo_level <= fifo_level - 1;
-            if (wr_active)
-                wr_ptr <= wr_ptr + 1;
-            if (rd_active)
-                rd_ptr <= rd_ptr + 1;
         end
     end
     assign rd_valid = !fifo_empty;

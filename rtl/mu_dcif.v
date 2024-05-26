@@ -24,14 +24,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 //
-module mu_dcif(
+module mu_dcif #(
+    parameter AXI_AW = 32,
+    parameter AXI_DW = 64   // This module only works with 64-bit wide DW
+) (
     input  wire         clk,        // Clock
     input  wire         clk_pix,    // Pixel clock
-    input  wire         rst_n,      // Asynchronous reset active low
+    input  wire         rst,
+    input  wire         rst_pix,
     // APB device port for register access
-    `APB_SLAVE_IF
+    `APB_SLAVE_IF,
     // AXI host port for direct memory access
-    `AXI_MASTER_IF(1) // IDW = 1
+    `AXI_MASTER_IF(AXI_AW, AXI_DW, 1), // Doesn't really need ID
     // Camera interface
     input  wire [13:0]  dvp_d,
     input  wire         dvp_hsync,

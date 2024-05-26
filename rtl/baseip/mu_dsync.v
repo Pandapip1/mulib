@@ -25,14 +25,15 @@
 // SOFTWARE.
 //
 module mu_dsync (
-    input  clk,  // clock
-    input  in,   // input data
-    output out   // synchronized data
+    input  wire clk,  // clock
+    input  wire in,   // input data
+    output wire out   // synchronized data
 );
 
     localparam STAGES = 2;
     localparam RND = 1;
 
+    (* srl_style = "register" *)
     reg     [STAGES:0] shiftreg;
     integer            sync_delay;
 

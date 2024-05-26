@@ -28,7 +28,7 @@
     input  wire         s_apb_penable,\
     input  wire         s_apb_psel,\
     output wire         s_apb_pready,\
-    output wire [31:0]  s_apb_prdata,
+    output wire [31:0]  s_apb_prdata
 
 `define APB_MASTER_IF \
     output wire         m_apb_pwrite,\
@@ -36,7 +36,7 @@
     output wire [31:0]  m_apb_paddr,\
     output wire         m_apb_penable,\
     input  wire         m_apb_pready,\
-    input  wire [31:0]  m_apb_prdata,
+    input  wire [31:0]  m_apb_prdata
 
 `define APB_SLAVE_CONN(prefix, n) \
     .s_apb_pwrite(``prefix``pwrite),\
@@ -45,7 +45,7 @@
     .s_apb_penable(``prefix``penable),\
     .s_apb_psel(``prefix``psel_vec[n]),\
     .s_apb_pready(``prefix``pready_vec[n]),\
-    .s_apb_prdata(``prefix``prdata_vec[n*32+:32]),
+    .s_apb_prdata(``prefix``prdata_vec[n*32+:32])
 
 `define APB_MASTER_CONN(prefix) \
     .m_apb_pwrite(``prefix``pwrite),\
@@ -53,22 +53,18 @@
     .m_apb_paddr(``prefix``paddr),\
     .m_apb_penable(``prefix``penable),\
     .m_apb_pready(``prefix``pready),\
-    .m_apb_prdata(``prefix``prdata),
+    .m_apb_prdata(``prefix``prdata)
 
-`define AXI_DATAW   64
-`define AXI_ADDRW   32
-`define AXI_STRBW   (`AXI_DATAW / 8)
-
-`define AXI_SLAVE_IF(idw) \
+`define AXI_SLAVE_IF(aw, dw, idw) \
     input  wire [idw-1:0]           s_axi_awid,\
-    input  wire [`AXI_ADDRW-1:0]    s_axi_awaddr,\
+    input  wire [aw-1:0]            s_axi_awaddr,\
     input  wire [7:0]               s_axi_awlen,\
     input  wire [2:0]               s_axi_awsize,\
     input  wire [1:0]               s_axi_awburst,\
     input  wire                     s_axi_awvalid,\
     output wire                     s_axi_awready,\
-    input  wire [`AXI_DATAW-1:0]    s_axi_wdata,\
-    input  wire [`AXI_STRBW-1:0]    s_axi_wstrb,\
+    input  wire [dw-1:0]            s_axi_wdata,\
+    input  wire [(dw/8)-1:0]        s_axi_wstrb,\
     input  wire                     s_axi_wlast,\
     input  wire                     s_axi_wvalid,\
     output wire                     s_axi_wready,\
@@ -77,29 +73,29 @@
     output wire                     s_axi_bvalid,\
     input  wire                     s_axi_bready,\
     input  wire [idw-1:0]           s_axi_arid,\
-    input  wire [`AXI_ADDRW-1:0]    s_axi_araddr,\
+    input  wire [aw-1:0]            s_axi_araddr,\
     input  wire [7:0]               s_axi_arlen,\
     input  wire [2:0]               s_axi_arsize,\
     input  wire [1:0]               s_axi_arburst,\
     input  wire                     s_axi_arvalid,\
     output wire                     s_axi_arready,\
     output wire [idw-1:0]           s_axi_rid,\
-    output wire [`AXI_DATAW-1:0]    s_axi_rdata,\
+    output wire [dw-1:0]            s_axi_rdata,\
     output wire [1:0]               s_axi_rresp,\
     output wire                     s_axi_rlast,\
     output wire                     s_axi_rvalid,\
-    input  wire                     s_axi_rready,
+    input  wire                     s_axi_rready
 
-`define AXI_MASTER_IF(idw) \
+`define AXI_MASTER_IF(aw, dw, idw) \
     output wire [idw-1:0]           m_axi_awid,\
-    output wire [`AXI_ADDRW-1:0]    m_axi_awaddr,\
+    output wire [aw-1:0]            m_axi_awaddr,\
     output wire [7:0]               m_axi_awlen,\
     output wire [2:0]               m_axi_awsize,\
     output wire [1:0]               m_axi_awburst,\
     output wire                     m_axi_awvalid,\
     input  wire                     m_axi_awready,\
-    output wire [`AXI_DATAW-1:0]    m_axi_wdata,\
-    output wire [`AXI_STRBW-1:0]    m_axi_wstrb,\
+    output wire [dw-1:0]            m_axi_wdata,\
+    output wire [(dw/8)-1:0]        m_axi_wstrb,\
     output wire                     m_axi_wlast,\
     output wire                     m_axi_wvalid,\
     input  wire                     m_axi_wready,\
@@ -108,29 +104,29 @@
     input  wire                     m_axi_bvalid,\
     output wire                     m_axi_bready,\
     output wire [idw-1:0]           m_axi_arid,\
-    output wire [`AXI_ADDRW-1:0]    m_axi_araddr,\
+    output wire [aw-1:0]            m_axi_araddr,\
     output wire [7:0]               m_axi_arlen,\
     output wire [2:0]               m_axi_arsize,\
     output wire [1:0]               m_axi_arburst,\
     output wire                     m_axi_arvalid,\
     input  wire                     m_axi_arready,\
     input  wire [idw-1:0]           m_axi_rid,\
-    input  wire [`AXI_DATAW-1:0]    m_axi_rdata,\
+    input  wire [dw-1:0]            m_axi_rdata,\
     input  wire [1:0]               m_axi_rresp,\
     input  wire                     m_axi_rlast,\
     input  wire                     m_axi_rvalid,\
-    output wire                     m_axi_rready,
+    output wire                     m_axi_rready
 
-`define AXI_WIRES(prefix, idw) \
+`define AXI_WIRES(prefix, aw, dw, idw) \
     wire [idw-1:0]          ``prefix``axi_awid;\
-    wire [`AXI_ADDRW-1:0]   ``prefix``axi_awaddr;\
+    wire [aw-1:0]           ``prefix``axi_awaddr;\
     wire [7:0]              ``prefix``axi_awlen;\
     wire [2:0]              ``prefix``axi_awsize;\
     wire [1:0]              ``prefix``axi_awburst;\
     wire                    ``prefix``axi_awvalid;\
     wire                    ``prefix``axi_awready;\
-    wire [`AXI_DATAW-1:0]   ``prefix``axi_wdata;\
-    wire [`AXI_STRBW-1:0]   ``prefix``axi_wstrb;\
+    wire [dw-1:0]           ``prefix``axi_wdata;\
+    wire [(dw/8)-1:0]       ``prefix``axi_wstrb;\
     wire                    ``prefix``axi_wlast;\
     wire                    ``prefix``axi_wvalid;\
     wire                    ``prefix``axi_wready;\
@@ -139,14 +135,14 @@
     wire                    ``prefix``axi_bvalid;\
     wire                    ``prefix``axi_bready;\
     wire [idw-1:0]          ``prefix``axi_arid;\
-    wire [`AXI_ADDRW-1:0]   ``prefix``axi_araddr;\
+    wire [aw-1:0]           ``prefix``axi_araddr;\
     wire [7:0]              ``prefix``axi_arlen;\
     wire [2:0]              ``prefix``axi_arsize;\
     wire [1:0]              ``prefix``axi_arburst;\
     wire                    ``prefix``axi_arvalid;\
     wire                    ``prefix``axi_arready;\
     wire [idw-1:0]          ``prefix``axi_rid;\
-    wire [`AXI_DATAW-1:0]   ``prefix``axi_rdata;\
+    wire [dw-1:0]           ``prefix``axi_rdata;\
     wire [1:0]              ``prefix``axi_rresp;\
     wire                    ``prefix``axi_rlast;\
     wire                    ``prefix``axi_rvalid;\
@@ -181,7 +177,7 @@
     .``prefix_left``axi_rresp(``prefix_right``axi_rresp),\
     .``prefix_left``axi_rlast(``prefix_right``axi_rlast),\
     .``prefix_left``axi_rvalid(``prefix_right``axi_rvalid),\
-    .``prefix_left``axi_rready(``prefix_right``axi_rready),
+    .``prefix_left``axi_rready(``prefix_right``axi_rready)
 
 `define AXI_BURST_FIXED     2'd0
 `define AXI_BURST_INCR      2'd1
