@@ -50,8 +50,8 @@ module mu_gpio (
         if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
             case (s_apb_paddr[15:0])
             GPIO_REG_ODR: gpio_odr <= s_apb_pwdata;
-            GPIO_REG_BSR: gpio_odr[s_apb_pwdata[4:0]] <= 1'b1;
-            GPIO_REG_BCR: gpio_odr[s_apb_pwdata[4:0]] <= 1'b0;
+            GPIO_REG_BSR: gpio_odr <= gpio_odr | s_apb_pwdata;
+            GPIO_REG_BCR: gpio_odr <= gpio_odr & ~s_apb_pwdata;
             GPIO_REG_OER: gpio_oer <= s_apb_pwdata;
             default: ; // nothing
             endcase

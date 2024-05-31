@@ -30,32 +30,32 @@ void mu_gpio_init(mu_gpio_t *ctx, mu_gpio_inst_t *inst) {
     ctx->odmask = 0;
 }
 
-void mu_gpio_set_dir(mu_gpio_t *ctx, int pin, mu_gpio_dir_t dir) {
+void mu_gpio_set_dir(mu_gpio_t *ctx, int pin_mask, mu_gpio_dir_t dir) {
     if (dir == GPIO_OUT) {
-        ctx->inst->REG_OER = 1ul << pin;
-        ctx->odmask &= ~(1ul << pin);
+        ctx->inst->REG_OER = pin_mask;
+        ctx->odmask &= ~pin_mask;
     }
     else if (dir == GPIO_IN) {
-        ctx->inst->REG_OER &= ~(1ul << pin);
-        ctx->odmask &= ~(1ul << pin);
+        ctx->inst->REG_OER &= ~pin_mask;
+        ctx->odmask &= ~pin_mask;
     }
     else if (dir == GPIO_OD) {
         // Fake OD mode, set to input first and mark OD is enabled
-        ctx->inst->REG_OER &= ~(1ul << pin);
-        ctx->odmask |= 1ul << pin;
+        ctx->inst->REG_OER &= ~pin_mask;
+        ctx->odmask |= pin_mask;
     }
 }
 
-void mu_gpio_put(mu_gpio_t *ctx, int pin, int val) {
+void mu_gpio_put(mu_gpio_t *ctx, int pin_mask, int val) {
     if (val) {
-        ctx->inst->REG_BSR = pin;
+        ctx->inst->REG_BSR = pin_mask;
     }
     else {
-        ctx->inst->REG_BCR = pin;
+        ctx->inst->REG_BCR = pin_mask;
     }
 }
 
-int mu_gpio_get(mu_gpio_t *ctx, int pin) {
+int mu_gpio_get(mu_gpio_t *ctx, int pin_mask) {
     uint32_t rd = ctx->inst->REG_IDR;
-    return (rd >> pin) & 0x1ul;
+    return !!(rd & pin_mask);
 }
