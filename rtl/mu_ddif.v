@@ -45,7 +45,7 @@ module mu_ddif #(
     output reg [23:0]   dpi_data
 );
 
-    localparam DDIF_REG_DCCTL       = 16'h0;
+    localparam DDIF_REG_PCTL        = 16'h0;
     localparam DDIF_REG_DMACTL      = 16'h4;
     localparam DDIF_REG_VPORCH      = 16'h10;
     localparam DDIF_REG_VACT        = 16'h14;
@@ -57,7 +57,7 @@ module mu_ddif #(
     localparam DDIF_REG_ENDADDR_H   = 16'h2C;
 
     /* verilator lint_off UNUSEDSIGNAL */
-    reg [19:0] ddif_dcctl;
+    reg [19:0] ddif_pctl;
     reg [15:0] ddif_dmactl;
     reg [23:0] ddif_vporch;
     reg [11:0] ddif_vact;
@@ -73,7 +73,7 @@ module mu_ddif #(
     always @(posedge clk) begin
         if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
             case (s_apb_paddr[15:0])
-            DDIF_REG_DCCTL: ddif_dcctl <= s_apb_pwdata[19:0];
+            DDIF_REG_PCTL: ddif_pctl <= s_apb_pwdata[19:0];
             DDIF_REG_DMACTL: ddif_dmactl <= s_apb_pwdata[15:0];
             DDIF_REG_VPORCH: ddif_vporch <= s_apb_pwdata[23:0];
             DDIF_REG_VACT: ddif_vact <= s_apb_pwdata[11:0];
@@ -88,7 +88,7 @@ module mu_ddif #(
         end
 
         if (rst) begin
-            ddif_dcctl <= 20'd0;
+            ddif_pctl <= 20'd0;
             ddif_dmactl <= 16'd0;
         end
     end
@@ -97,7 +97,7 @@ module mu_ddif #(
     reg [31:0] reg_rd;
     always @(*) begin
         case (s_apb_paddr[15:0])
-        DDIF_REG_DCCTL: reg_rd = {12'd0, ddif_dcctl};
+        DDIF_REG_PCTL: reg_rd = {12'd0, ddif_pctl};
         DDIF_REG_DMACTL: reg_rd = {16'd0, ddif_dmactl};
         DDIF_REG_VPORCH: reg_rd = {8'd0, ddif_vporch};
         DDIF_REG_VACT: reg_rd = {20'd0, ddif_vact};
@@ -114,32 +114,32 @@ module mu_ddif #(
 
     // Register fields
     // Fields used in clk domain
-    wire tgen_en_apb_clock = ddif_dcctl[0];
-    wire dc_swap_32b = ddif_dcctl[2]; // 0 - low 32b first, 1 - high 32b first
-    wire dc_swap_rgbx = ddif_dcctl[3]; // 0 - xrgb, 1 - rgbx
-    wire dc_swap_bgr = ddif_dcctl[4]; // 0 - rgb, 1 - bgr
+    wire tgen_en_apb_clock = ddif_pctl[0];
+    wire dc_swap_32b = ddif_pctl[2]; // 0 - low 32b first, 1 - high 32b first
+    wire dc_swap_rgbx = ddif_pctl[3]; // 0 - xrgb, 1 - rgbx
+    wire dc_swap_bgr = ddif_pctl[4]; // 0 - rgb, 1 - bgr
     wire [7:0] ctl_burstlen = ddif_dmactl[7:0];
     wire [7:0] ctl_maxinflight = ddif_dmactl[15:8];
 
     // Fields used in clk_pix domain
-    wire [19:0] ddif_dcctl_clk_pix;
+    wire [19:0] ddif_pctl_clk_pix;
     wire [23:0] ddif_vporch_clk_pix;
     wire [11:0] ddif_vact_clk_pix;
     wire [23:0] ddif_hporch_clk_pix;
     wire [11:0] ddif_hact_clk_pix;
-    mu_dbsync #(20) dcctl_sync (clk_pix, epdif_dcctl, epdif_dcctl_clk_pix);
+    mu_dbsync #(20) pctl_sync (clk_pix, epdif_pctl, epdif_pctl_clk_pix);
     mu_dbsync #(24) vporch_sync (clk_pix, epdif_vporch, epdif_vporch_clk_pix);
     mu_dbsync #(12) vact_sync (clk_pix, epdif_vact, epdif_vact_clk_pix);
     mu_dbsync #(24) hporch_sync (clk_pix, epdif_hporch, epdif_hporch_clk_pix);
     mu_dbsync #(12) hact_sync (clk_pix, epdif_hact, epdif_hact_clk_pix);
 
-    wire tgen_en = ddif_dcctl_clk_pix[0];
-    wire tgen_use_ext_vsync = ddif_dcctl_clk_pix[1];
-    wire [7:0] tgen_ext_vsync_delay = ddif_dcctl_clk_pix[15:8];
-    wire tgen_vsync_pol = ddif_dcctl_clk_pix[16];
-    wire tgen_hsync_pol = ddif_dcctl_clk_pix[17];
-    wire tgen_den_pol = ddif_dcctl_clk_pix[18];
-    wire tgen_pclk_pol = ddif_dcctl_clk_pix[19];
+    wire tgen_en = ddif_pctl_clk_pix[0];
+    wire tgen_use_ext_vsync = ddif_pctl_clk_pix[1];
+    wire [7:0] tgen_ext_vsync_delay = ddif_pctl_clk_pix[15:8];
+    wire tgen_vsync_pol = ddif_pctl_clk_pix[16];
+    wire tgen_hsync_pol = ddif_pctl_clk_pix[17];
+    wire tgen_den_pol = ddif_pctl_clk_pix[18];
+    wire tgen_pclk_pol = ddif_pctl_clk_pix[19];
 
     wire [7:0] vfp = ddif_vporch_clk_pix[7:0];
     wire [7:0] vsync = ddif_vporch_clk_pix[15:8];
@@ -222,25 +222,25 @@ module mu_ddif #(
     end
 
     /* verilator lint_off width */
-    wire scan_in_vsync = (scan_state != SCAN_IDLE) ? (
+    wire scan_in_vsync = (scan_state != SCAN_IDLE) &&
         (scan_v_cnt >= vfp) &&
-        (scan_v_cnt < (vfp + vsync))) : 1'b0;
-    wire scan_in_vbp = (scan_state != SCAN_IDLE) ? (
+        (scan_v_cnt < (vfp + vsync));
+    wire scan_in_vbp = (scan_state != SCAN_IDLE) &&
         (scan_v_cnt >= (vfp + vsync)) &&
-        (scan_v_cnt < (vfp + vsync + vbp))) : 1'b0;
-    wire scan_in_vact = (scan_state != SCAN_IDLE) ? (
-        (scan_v_cnt >= (vfp + vsync + vbp))) : 1'b0;
+        (scan_v_cnt < (vfp + vsync + vbp));
+    wire scan_in_vact = (scan_state != SCAN_IDLE) &&
+        (scan_v_cnt >= (vfp + vsync + vbp));
 
-    wire scan_in_hfp = (scan_state != SCAN_IDLE) ? (
-        (scan_h_cnt < hfp)) : 1'b0;
-    wire scan_in_hsync = (scan_state != SCAN_IDLE) ? (
+    wire scan_in_hfp = (scan_state != SCAN_IDLE) &&
+        (scan_h_cnt < hfp);
+    wire scan_in_hsync = (scan_state != SCAN_IDLE) &&
         (scan_h_cnt >= hfp) &&
-        (scan_h_cnt < (hfp + hsync))) : 1'b0;
-    wire scan_in_hbp = (scan_state != SCAN_IDLE) ? (
+        (scan_h_cnt < (hfp + hsync));
+    wire scan_in_hbp = (scan_state != SCAN_IDLE) &&
         (scan_h_cnt >= (hfp + hsync)) &&
-        (scan_h_cnt < (hfp + hsync + hbp))) : 1'b0;
-    wire scan_in_hact = (scan_state != SCAN_IDLE) ? (
-        (scan_h_cnt >= (hfp + hsync + hbp))) : 1'b0;
+        (scan_h_cnt < (hfp + hsync + hbp));
+    wire scan_in_hact = (scan_state != SCAN_IDLE) &&
+        (scan_h_cnt >= (hfp + hsync + hbp));
     /* verilator lint_on width */
 
     wire scan_in_act = scan_in_vact && scan_in_hact;
@@ -267,7 +267,6 @@ module mu_ddif #(
 
     reg ctl_trigger; // internal DMA trigger
     wire ctl_busy;
-    wire ctl_done;
     wire ctl_error;
 
     wire ctl_trigger_apb_clk;

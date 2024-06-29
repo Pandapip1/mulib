@@ -29,21 +29,312 @@ module mu_dcif #(
     parameter AXI_DW = 64   // This module only works with 64-bit wide DW
 ) (
     input  wire         clk,        // Clock
-    input  wire         clk_pix,    // Pixel clock
     input  wire         rst,
-    input  wire         rst_pix,
     // APB device port for register access
     `APB_SLAVE_IF,
     // AXI host port for direct memory access
     `AXI_MASTER_IF(AXI_AW, AXI_DW, 1), // Doesn't really need ID
     // Camera interface
-    input  wire [13:0]  dvp_d,
+    input  wire [15:0]  dvp_d,
     input  wire         dvp_hsync,
     input  wire         dvp_vsync,
     input  wire         dvp_pclk
 );
 
+    localparam DCIF_REG_PCTL            = 16'h0;
+    localparam DCIF_REG_DMACTL          = 16'h4;
+    localparam DCIF_REG_FBSWAP          = 16'h8;
+    localparam DCIF_REG_VBLK            = 16'h10;
+    localparam DCIF_REG_VACT            = 16'h14;
+    localparam DCIF_REG_HBLK            = 16'h18;
+    localparam DCIF_REG_HACT            = 16'h1C;
+    localparam DCIF_REG_STARTADDR0_L    = 16'h20;
+    localparam DCIF_REG_STARTADDR0_H    = 16'h24;
+    localparam DCIF_REG_ENDADDR0_L      = 16'h28;
+    localparam DCIF_REG_ENDADDR0_H      = 16'h2C;
+    localparam DCIF_REG_STARTADDR1_L    = 16'h30;
+    localparam DCIF_REG_STARTADDR1_H    = 16'h34;
+    localparam DCIF_REG_ENDADDR1_L      = 16'h38;
+    localparam DCIF_REG_ENDADDR1_H      = 16'h3C;
 
+    /* verilator lint_off UNUSEDSIGNAL */
+    reg [31:0] dcif_pctl;
+    reg [15:0] dcif_dmactl;
+    reg [11:0] dcif_vblk;
+    reg [15:0] dcif_vact;
+    reg [11:0] dcif_hblk;
+    reg [15:0] dcif_hact;
+    reg [31:0] dcif_startaddr0_l;
+    reg [31:0] dcif_endaddr0_l;
+    reg [31:0] dcif_startaddr1_l;
+    reg [31:0] dcif_endaddr1_l;
+    /* verilator lint_on UNUSEDSIGNAL */
+
+    // Signals for register update
+    reg fbswap_allowed;
+    wire fbswap_requested = dcif_pctl[20];
+
+    // APB Access
+    always @(posedge clk) begin
+        // Update registers
+        if (fbswap_allowed && fbswap_requested) begin
+            // Clear flag and swap framebuffer registers
+            dcif_pctl[20] <= 1'b0;
+            dcif_startaddr1_l <= dcif_startaddr0_l;
+            dcif_endaddr1_l <= dcif_endaddr0_l;
+            dcif_startaddr0_l <= dcif_startaddr1_l;
+            dcif_endaddr0_l <= dcif_endaddr1_l;
+        end
+
+        if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
+            case (s_apb_paddr[15:0])
+            DCIF_REG_PCTL: dcif_pctl <= s_apb_pwdata;
+            DCIF_REG_DMACTL: dcif_dmactl <= s_apb_pwdata[15:0];
+            DCIF_REG_VBLK: dcif_vblk <= s_apb_pwdata[11:0];
+            DCIF_REG_VACT: dcif_vact <= s_apb_pwdata[15:0];
+            DCIF_REG_HBLK: dcif_hblk <= s_apb_pwdata[11:0];
+            DCIF_REG_HACT: dcif_hact <= s_apb_pwdata[15:0];
+            DCIF_REG_STARTADDR0_L: epdif_startaddr0_l <= s_apb_pwdata;
+            DCIF_REG_ENDADDR0_L: epdif_endaddr0_l <= s_apb_pwdata;
+            DCIF_REG_STARTADDR1_L: epdif_startaddr1_l <= s_apb_pwdata;
+            DCIF_REG_ENDADDR1_L: epdif_endaddr1_l <= s_apb_pwdata;
+            default: ; // nothing
+            endcase
+        end
+
+        if (rst) begin
+            dcif_pctl <= 32'd0;
+            dcif_dmactl <= 16'd0;
+        end
+    end
+
+    assign s_apb_pready = 1'b1;
+    reg [31:0] reg_rd;
+    always @(*) begin
+        case (s_apb_paddr[15:0])
+        DCIF_REG_PCTL: reg_rd = dcif_pctl;
+        DCIF_REG_DMACTL: reg_rd = {16'd0, dcif_dmactl};
+        DCIF_REG_VBLK: reg_rd = {20'd0, dcif_vblk};
+        DCIF_REG_VACT: reg_rd = {16'd0, dcif_vact};
+        DCIF_REG_HBLK: reg_rd = {20'd0, dcif_hblk};
+        DCIF_REG_HACT: reg_rd = {16'd0, dcif_hact};
+        DCIF_REG_STARTADDR0_L: reg_rd = dcif_startaddr0_l;
+        DCIF_REG_ENDADDR0_L: reg_rd = dcif_endaddr0_l;
+        DCIF_REG_STARTADDR1_L: reg_rd = dcif_startaddr1_l;
+        DCIF_REG_ENDADDR1_L: reg_rd = dcif_endaddr1_l;
+        default: reg_rd = 32'hdeadbeef;
+        endcase
+    end
+    assign s_apb_prdata = reg_rd;
+
+    // Register fields
+    wire [7:0] dmactl_burstlen = ddif_dmactl[7:0];
+    wire [7:0] dmactl_maxinflight = ddif_dmactl[15:8];
+
+
+    // Input sampling and timing counter
+    // On Xilinx devices, the input pixel clock should be buffered prior to
+    // entering this block.
+    wire [31:0] dcif_pctl_clk_pix;
+    wire [11:0] dcif_vblk_clk_pix;
+    wire [15:0] dcif_vact_clk_pix;
+    wire [11:0] dcif_hblk_clk_pix;
+    wire [15:0] dcif_hact_clk_pix;
+    mu_dbsync #(32) pctl_sync (dvp_pclk, dcif_pctl, dcif_pctl_clk_pix);
+    mu_dbsync #(12) vblk_sync (dvp_pclk, dcif_vblk, dcif_vblk_clk_pix);
+    mu_dbsync #(16) vact_sync (dvp_pclk, dcif_vact, dcif_vact_clk_pix);
+    mu_dbsync #(12) hblk_sync (dvp_pclk, dcif_hblk, dcif_hblk_clk_pix);
+    mu_dbsync #(16) hact_sync (dvp_pclk, dcif_hact, dcif_hact_clk_pix);
+
+    wire [12:0] htotal_clk_pix = dcif_hblk_clk_pix + dcif_hact_clk_pix;
+    wire [12:0] vtotal_clk_pix = dcif_vblk_clk_pix + dcif_vact_clk_pix;
+
+    wire ctl_en = dcif_pctl_clk_pix[0];
+    wire ctl_use_vsync = dcif_pctl_clk_pix[1];
+    wire ctl_use_hsync = dcif_pctl_clk_pix[2];
+    wire ctl_vsync_pol = dcif_pctl_clk_pix[16];
+    wire ctl_hsync_pol = dcif_pctl_clk_pix[17];
+    wire ctl_den_pol = dcif_pctl_clk_pix[18];
+    wire ctl_pclk_pol = dcif_pctl_clk_pix[19];
+
+    // Synchronizing reset to this clock
+    wire dvp_rstn;
+    mu_drsync (
+        .clk(clk),
+        .in(1'b1),
+        .nreset(!rst),
+        .out(dvp_rstn)
+    );
+    wire dvp_rst = !dvp_rstn;
+
+    // Flop in external signals
+    reg hsync;
+    reg vsync;
+    reg [15:0] din;
+    always @(posedge dvp_pclk) begin
+        hsync <= dvp_hsync ^ ctl_hsync_pol;
+        vsync <= dvp_vsync ^ ctl_vsync_pol;
+        din <= dvp_d;
+    end
+
+    // Additional flop for edge detection
+    reg last_hsync;
+    reg last_vsync;
+    always @(posedge dvp_pclk) begin
+        last_hsync <= hsync;
+        last_vsync <= vsync;
+    end
+
+    reg [12:0] v_cnt;
+    reg [12:0] h_cnt;
+
+    reg [1:0] state:
+    localparam STATE_IDLE = 2'd0;
+    localparam STATE_WAITVSYNC = 2'd1;
+    localparam STATE_RUNNING = 2'd2;
+    localparam STATE_STOPPING = 2'd3;
+
+    reg dma_enable_clk_pix;
+
+    reg [15:0] pixin_data;
+    reg pixin_valid;
+
+    wire in_vblk = (state == STATE_RUNNING) && (v_cnt < dcif_vblk_clk_pix);
+    wire in_vact = (state == STATE_RUNNING) && !in_vblk;
+    wire in_hblk = (state == STATE_RUNNING) && (h_cnt < dcif_hblk_clk_pix);
+    wire in_hact = (state == STATE_RUNNING) && !in_hblk;
+
+    always @(posedge dvp_pclk) begin
+        case (state)
+        STATE_IDLE: begin
+            dma_enable_clk_pix <= 1'b0;
+            if (ctl_en) begin
+                state <= STATE_WAITVSYNC;
+            end
+        end
+        STATE_WAITVSYNC: begin
+            if (!last_vsync && vsync) || !ctl_use_vsync begin
+                state <= STATE_RUNNING;
+                v_cnt <= 'd0;
+                h_cnt <= 'd0;
+                dma_enable_clk_pix <= 1'b1;
+            end
+        end
+        STATE_RUNNING: begin
+            // Counter operation
+            if ((h_cnt == htotal_clk_pix - 'd1) || (!last_hsync && hsync && ctl_use_hsync)) begin
+                h_cnt <= 'd0;
+                v_cnt <= v_cnt + 'd1;
+                if (v_cnt == vtotal_clk_pix - 'd1) begin
+                    v_cnt <= 'd0;
+                    state <= STATE_IDLE;
+                    // TODO: This requires the incoming stream has a non-zero VFP
+                end
+            end
+            if (in_vact && in_hact) begin
+                pixin_valid <= 1'b1;
+                pixin_data <= din;
+            end
+            else begin
+                pixin_valid <= 1'b0;
+            end
+
+        end
+        endcase
+
+        if (dvp_rst) begin
+            state <= STATE_IDLE;
+            dma_enable_clk_pix <= 1'b0;
+        end
+    end
+
+    // 16 bit to 64 bit conversion
+    wire widthadapt_rst = (state == STATE_IDLE);
+    wire [63:0] pixin64_data;
+    wire pixin64_ready;
+    wire pixin64_valid;
+    mu_widthadapt_1_to_4 #(
+        .IW(16),
+        .OW(64)
+    ) pix_width_adapt (
+        .clk(clk_pix),
+        .rst(widthadapt_rst),
+        .wr_data(pixin_data),
+        .wr_valid(pixin_valid),
+        .wr_ready(), // TODO: Overrun detection
+        .rd_data(pixin64_data),
+        .rd_valid(pixin64_valid),
+        .rd_ready(pixin64_ready)
+    );
+
+    // Async FIFO back to AXI clock domain
+    wire [63:0] fifo_pixel;
+    wire fifo_valid;
+    wire fifo_ready;
+    mu_fifo_async #(.DW(64), .DEPTH(256)) pixel_fifo (
+        .wr_clk(clk_pix),
+        .wr_nreset(!widthadapt_rst),
+        .wr_din(pixin64_data),
+        .wr_valid(pixin64_valid),
+        .wr_ready(pixin64_ready),
+        .wr_full(),
+        .rd_clk(clk),
+        .rd_nreset(!rst),
+        .rd_dout(fifo_pixel),
+        .rd_ready(fifo_ready),
+        .rd_valid(fifo_valid)
+    );
+
+    // Enable signal CDC
+    wire dma_enable;
+    mu_dsync en_sync (clk, dma_enable_clk_pix, dma_enable);
+
+    // AXI DMA
+    reg dma_trigger;
+    wire dma_busy;
+    wire dma_error;
+    mu_axiwrdma #(.AXI_AW(AXI_AW), .AXI_DW(AXI_DW)) axiwrdma (
+        .clk(clk),
+        .rst(rst),
+        `AXI_CONN(m_, m_),
+        .wr_din(fifo_pixel),
+        .wr_valid(fifo_valid),
+        .wr_ready(fifo_ready),
+        .ctl_startaddr(dcif_startaddr0_l),
+        .ctl_endaddr(dcif_endaddr0_l),
+        .ctl_burstlen(ctl_burstlen),
+        .ctl_maxinflight(ctl_maxinflight),
+        .ctl_trigger(dma_trigger),
+        .ctl_busy(dma_busy),
+        .ctl_error(dma_error)
+    );
+
+    // DMA state management
+    reg dma_triggered;
+    always @(posedge clk) begin
+        if (dma_enable && !dma_trigger && !dma_triggered) begin
+            // DMA should be triggered
+            dma_trigger <= 1'b1;
+            fbswap_allowed <= 1'b0;
+        end
+
+        if (dma_trigger && !dma_triggered && dma_busy) begin
+            // DMA started
+            dma_triggered <= 1'b1;
+            dma_trigger <= 1'b0;
+        end
+
+        if (dma_triggered && !dma_busy) begin
+            // DMA finished
+            dma_triggered <= 1'b0;
+            fbswap_allowed <= 1'b1;
+        end
+
+        if (rst) begin
+            dma_trigger <= 1'b0;
+            fbswap_allowed <= 1'b0;
+        end
+    end
 
 endmodule
 

@@ -26,7 +26,7 @@
 //
 module mu_axirddma #(
     parameter AXI_AW = 32,
-    parameter AXI_DW = 64   // This module only works with 64-bit wide DW
+    parameter AXI_DW = 64
 ) (
     input  wire                 clk,    // Clock
     input  wire                 rst,    // Synchronous reset active high
