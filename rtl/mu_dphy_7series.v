@@ -28,8 +28,6 @@ module mu_dphy_7series #(
     parameter LANES = 2
 ) (
     input  wire                 clk,
-    input  wire                 ddr_bit_clk_serdes,
-    input  wire                 ddr_bit_clk_output,
     input  wire                 rst,
     input  wire                 hsck_ten,
     input  wire                 hsdat_ten,
@@ -39,6 +37,90 @@ module mu_dphy_7series #(
     output wire [LANES-1:0]     dsi_hs_dp,
     output wire [LANES-1:0]     dsi_hs_dn
 );
+
+    // Clock multiplier
+    wire ddr_bit_clk_serdes;
+    wire ddr_bit_clk_output;
+
+    wire clkfbout;
+    wire clkout0;
+    wire clkout1;
+    wire clkfbout_buf;
+    wire mmcm_locked;
+    MMCME2_ADV #(
+        .BANDWIDTH            ("OPTIMIZED"),
+        .CLKOUT4_CASCADE      ("FALSE"),
+        .COMPENSATION         ("ZHOLD"),
+        .STARTUP_WAIT         ("FALSE"),
+        .DIVCLK_DIVIDE        (1),
+        .CLKFBOUT_MULT_F      (20.000),
+        .CLKFBOUT_PHASE       (0.000),
+        .CLKFBOUT_USE_FINE_PS ("FALSE"),
+        .CLKOUT0_DIVIDE_F     (5.000),
+        .CLKOUT0_PHASE        (0.000),
+        .CLKOUT0_DUTY_CYCLE   (0.500),
+        .CLKOUT0_USE_FINE_PS  ("FALSE"),
+        .CLKOUT1_DIVIDE       (5.000),
+        .CLKOUT1_PHASE        (90.000),
+        .CLKOUT1_DUTY_CYCLE   (0.500),
+        .CLKOUT1_USE_FINE_PS  ("FALSE"),
+        .CLKIN1_PERIOD        (31.25)
+    ) mmcm_adv_inst (
+        // Output clocks
+        .CLKFBOUT            (clkfbout),
+        .CLKFBOUTB           (),
+        .CLKOUT0             (clkout0),
+        .CLKOUT0B            (),
+        .CLKOUT1             (clkout1),
+        .CLKOUT1B            (),
+        .CLKOUT2             (),
+        .CLKOUT2B            (),
+        .CLKOUT3             (),
+        .CLKOUT3B            (),
+        .CLKOUT4             (),
+        .CLKOUT5             (),
+        .CLKOUT6             (),
+        // Input clock control
+        .CLKFBIN             (clkfbout_buf),
+        .CLKIN1              (clk),
+        .CLKIN2              (1'b0),
+        // Tied to always select the primary input clock
+        .CLKINSEL            (1'b1),
+        // Ports for dynamic reconfiguration
+        .DADDR               (7'h0),
+        .DCLK                (1'b0),
+        .DEN                 (1'b0),
+        .DI                  (16'h0),
+        .DO                  (),
+        .DRDY                (),
+        .DWE                 (1'b0),
+        // Ports for dynamic phase shift
+        .PSCLK               (1'b0),
+        .PSEN                (1'b0),
+        .PSINCDEC            (1'b0),
+        .PSDONE              (),
+        // Other control and status signals
+        .LOCKED              (mmcm_locked),
+        .CLKINSTOPPED        (),
+        .CLKFBSTOPPED        (),
+        .PWRDWN              (1'b0),
+        .RST                 (rst)
+    );
+
+    BUFG clkfb_buf (
+        .I(clkfbout),
+        .O(clkfbout_buf)
+    );
+
+    BUFG clkout0_buf (
+        .I(clkout0),
+        .O(ddr_bit_clk_serdes)
+    );
+
+    BUFG clkout1_buf (
+        .I(clkout1),
+        .O(ddr_bit_clk_output)
+    );
 
     // Clock output
     wire clk_q;
@@ -66,32 +148,35 @@ module mu_dphy_7series #(
     genvar i;
     generate for (i = 0; i < LANES; i = i + 1) begin
         wire dat_q;
+        wire dat_tq;
         // Data output
         OSERDESE2 #(
             .DATA_WIDTH(8),
             .TRISTATE_WIDTH(1),
             .DATA_RATE_OQ("DDR"),
             .DATA_RATE_TQ("SDR"),
-            .SERDES_MODE("MASTER")
+            .SERDES_MODE("MASTER"),
+            .SRVAL_OQ(0),
+            .SRVAL_TQ(1)
         ) data_serdes (
             .OQ(dat_q),
             .OCE(1'b1),
             .CLK(ddr_bit_clk_serdes),
             .RST(rst),
             .CLKDIV(clk),
-            .D8(dat[lanes*8+7]),
-            .D7(dat[lanes*8+6]),
-            .D6(dat[lanes*8+5]),
-            .D5(dat[lanes*8+4]),
-            .D4(dat[lanes*8+3]),
-            .D3(dat[lanes*8+2]),
-            .D2(dat[lanes*8+1]),
-            .D1(dat[lanes*8+0]),
-            .TQ(),
-            .T1(1'b0),
-            .T2(1'b0),
-            .T3(1'b0),
-            .T4(1'b0),
+            .D8(dat[i*8+7]),
+            .D7(dat[i*8+6]),
+            .D6(dat[i*8+5]),
+            .D5(dat[i*8+4]),
+            .D4(dat[i*8+3]),
+            .D3(dat[i*8+2]),
+            .D2(dat[i*8+1]),
+            .D1(dat[i*8+0]),
+            .TQ(dat_tq),
+            .T1(hsdat_ten),
+            .T2(hsdat_ten),
+            .T3(hsdat_ten),
+            .T4(hsdat_ten),
             .TCE(1'b1),
             .TBYTEIN(1'b0),
             .TBYTEOUT(),
@@ -107,7 +192,7 @@ module mu_dphy_7series #(
             .O(dsi_hs_dp[i]),
             .OB(dsi_hs_dn[i]),
             .I(dat_q),
-            .T(hsdat_ten)
+            .T(dat_tq)
         );
     end endgenerate
 

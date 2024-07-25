@@ -26,10 +26,21 @@
 //
 module mu_dsilite #(
     parameter AXI_AW = 32,
-    parameter AXI_DW = 64   // This module only works with 64-bit wide DW
+    parameter AXI_DW = 64,   // This module only works with 64-bit wide DW
+    parameter HBP = 7'd64,
+    parameter HFP = 7'd20,
+    parameter HACT = 12'd480,
+    parameter VBP = 7'd70,
+    parameter VFP = 7'd40,
+    parameter VACT = 12'd480,
+    // Fine tuning
+    parameter DSI_RTLP_WAIT     = 12'd512,
+    parameter DSI_LP_BIT_LEN    = 12'd1,   // min 40+4 UI, max 85+6 UI ns
+    parameter DSI_LP_MIN_WAIT   = 12'd8,
+    parameter DSI_HS_EXIT_DELAY = 12'd2
 ) (
     input  wire         clk,        // Clock
-    input  wire         clk_pix,    // Pixel clock
+    input  wire         clk_pix,    // Pixel clock, 24MHz
     input  wire         rst,
     input  wire         rst_pix,
 	// APB device port for register access
@@ -49,45 +60,40 @@ module mu_dsilite #(
     output wire         dsi_hsdat_ten
 );
 
-    localparam DDIF_REG_PCTL        = 16'h0;
-    localparam DDIF_REG_DMACTL      = 16'h4;
-    localparam DDIF_REG_VPORCH      = 16'h10;
-    localparam DDIF_REG_VACT        = 16'h14;
-    localparam DDIF_REG_HPORCH      = 16'h18;
-    localparam DDIF_REG_HACT        = 16'h1C;
-    localparam DDIF_REG_STARTADDR_L = 16'h20;
-    localparam DDIF_REG_ENDADDR_L   = 16'h28;
+    /* verilator lint_off WIDTHEXPAND */
+    localparam HACT_CYC = HACT / 2;
+    localparam HACT_BYTES = HACT * 3;
+    localparam BLKL_CYC = HBP + HFP + HACT * 3 / 2 + 6; 
+    localparam VTOTAL = VBP + VFP + VACT;
+    /* verilator lint_on WIDTHEXPAND */
+
+    localparam DSILITE_REG_PCTL        = 16'h0;
+    localparam DSILITE_REG_DMACTL      = 16'h4;
+    localparam DSILITE_REG_STARTADDR_L = 16'h20;
+    localparam DSILITE_REG_ENDADDR_L   = 16'h28;
 
     /* verilator lint_off UNUSEDSIGNAL */
-    reg [19:0] ddif_pctl;
-    reg [15:0] ddif_dmactl;
-    reg [23:0] ddif_vporch;
-    reg [11:0] ddif_vact;
-    reg [23:0] ddif_hporch;
-    reg [11:0] ddif_hact;
-    reg [31:0] ddif_startaddr_l;
-    reg [31:0] ddif_endaddr_l;
+    reg [19:0] dsilite_pctl;
+    reg [15:0] dsilite_dmactl;
+    reg [31:0] dsilite_startaddr_l;
+    reg [31:0] dsilite_endaddr_l;
     /* verilator lint_on UNUSEDSIGNAL */
 
     // APB Access
     always @(posedge clk) begin
         if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
             case (s_apb_paddr[15:0])
-            DDIF_REG_PCTL: ddif_pctl <= s_apb_pwdata[19:0];
-            DDIF_REG_DMACTL: ddif_dmactl <= s_apb_pwdata[15:0];
-            DDIF_REG_VPORCH: ddif_vporch <= s_apb_pwdata[23:0];
-            DDIF_REG_VACT: ddif_vact <= s_apb_pwdata[11:0];
-            DDIF_REG_HPORCH: ddif_hporch <= s_apb_pwdata[23:0];
-            DDIF_REG_HACT: ddif_hact <= s_apb_pwdata[11:0];
-            DDIF_REG_STARTADDR_L: ddif_startaddr_l <= s_apb_pwdata;
-            DDIF_REG_ENDADDR_L: ddif_endaddr_l <= s_apb_pwdata;
+            DSILITE_REG_PCTL: dsilite_pctl <= s_apb_pwdata[19:0];
+            DSILITE_REG_DMACTL: dsilite_dmactl <= s_apb_pwdata[15:0];
+            DSILITE_REG_STARTADDR_L: dsilite_startaddr_l <= s_apb_pwdata;
+            DSILITE_REG_ENDADDR_L: dsilite_endaddr_l <= s_apb_pwdata;
             default: ; // nothing
             endcase
         end
 
         if (rst) begin
-            ddif_pctl <= 20'd0;
-            ddif_dmactl <= 16'd0;
+            dsilite_pctl <= 20'd0;
+            dsilite_dmactl <= 16'd0;
         end
     end
 
@@ -95,16 +101,10 @@ module mu_dsilite #(
     reg [31:0] reg_rd;
     always @(*) begin
         case (s_apb_paddr[15:0])
-        DDIF_REG_PCTL: reg_rd = {12'd0, ddif_pctl};
-        DDIF_REG_DMACTL: reg_rd = {16'd0, ddif_dmactl};
-        DDIF_REG_VPORCH: reg_rd = {8'd0, ddif_vporch};
-        DDIF_REG_VACT: reg_rd = {20'd0, ddif_vact};
-        DDIF_REG_HPORCH: reg_rd = {8'd0, ddif_hporch};
-        DDIF_REG_HACT: reg_rd = {20'd0, ddif_hact};
-        DDIF_REG_STARTADDR_L: reg_rd = ddif_startaddr_l;
-        DDIF_REG_STARTADDR_H: reg_rd = ddif_startaddr_h;
-        DDIF_REG_ENDADDR_L: reg_rd = ddif_endaddr_l;
-        DDIF_REG_ENDADDR_H: reg_rd = ddif_endaddr_h;
+        DSILITE_REG_PCTL: reg_rd = {12'd0, dsilite_pctl};
+        DSILITE_REG_DMACTL: reg_rd = {16'd0, dsilite_dmactl};
+        DSILITE_REG_STARTADDR_L: reg_rd = dsilite_startaddr_l;
+        DSILITE_REG_ENDADDR_L: reg_rd = dsilite_endaddr_l;
         default: reg_rd = 32'hdeadbeef;
         endcase
     end
@@ -112,48 +112,26 @@ module mu_dsilite #(
 
     // Register fields
     // Fields used in clk domain
-    wire dc_swap_32b = ddif_pctl[2]; // 0 - low 32b first, 1 - high 32b first
-    wire dc_swap_rgbx = ddif_pctl[3]; // 0 - xrgb, 1 - rgbx
-    wire dc_swap_bgr = ddif_pctl[4]; // 0 - rgb, 1 - bgr
-    wire [7:0] ctl_burstlen = ddif_dmactl[7:0];
-    wire [7:0] ctl_maxinflight = ddif_dmactl[15:8];
+    wire dc_swap_32b = dsilite_pctl[2]; // 0 - low 32b first, 1 - high 32b first
+    wire dc_swap_rgbx = dsilite_pctl[3]; // 0 - xrgb, 1 - rgbx
+    wire dc_swap_bgr = dsilite_pctl[4]; // 0 - rgb, 1 - bgr
+    wire [7:0] ctl_burstlen = dsilite_dmactl[7:0];
+    wire [7:0] ctl_maxinflight = dsilite_dmactl[15:8];
 
     // Fields used in clk_pix domain
-    wire [19:0] ddif_pctl_clk_pix;
-    mu_dbsync #(20) pctl_sync (clk_pix, epdif_pctl, epdif_pctl_clk_pix);
-    wire tgen_en = ddif_pctl_clk_pix[0];
-    wire tgen_use_ext_vsync = ddif_pctl_clk_pix[1];
-    wire [7:0] tgen_ext_vsync_delay = ddif_pctl_clk_pix[15:8];
-
-    parameter HBP = 7'd10;
-    parameter HFP = 7'd10;
-    parameter HACT = 12'd480;
-    parameter HACT_CYC = HACT / 2;
-    parameter HACT_BYTES = HACT * 3;
-    parameter BLKL_CYC = HBP + HFP + HACT * 3 / 2; 
-    parameter VBP = 7'd10;
-    parameter VFP = 7'd10;
-    parameter VACT = 12'd480;
+    wire [19:0] dsilite_pctl_clk_pix;
+    mu_dbsync #(20) pctl_sync (clk_pix, dsilite_pctl, dsilite_pctl_clk_pix);
+    wire tgen_en = dsilite_pctl_clk_pix[0];
+    wire tgen_use_ext_vsync = dsilite_pctl_clk_pix[1];
+    wire [7:0] tgen_ext_vsync_delay = dsilite_pctl_clk_pix[15:8];
 
     // DMA Data output
     wire [AXI_DW-1:0] dmard_dout;
     wire dmard_valid;
     wire dmard_ready;
     // DMA Control
-    wire [AXI_AW-1:0] ctl_startaddr;
-    wire [AXI_AW-1:0] ctl_endaddr;
-    generate
-        if (AXI_AW > 32) begin: gen_addr_64
-            assign ctl_startaddr =
-                {ddif_startaddr_h[AXI_AW-32-1:0], ddif_startaddr_l};
-            assign ctl_endaddr =
-                {ddif_endaddr_h[AXI_AW-32-1:0], ddif_endaddr_l};
-        end
-        else begin: gen_addr_32
-            assign ctl_startaddr = ddif_startaddr_l[AXI_AW-1:0];
-            assign ctl_endaddr = ddif_endaddr_l[AXI_AW-1:0];
-        end
-    endgenerate
+    wire [AXI_AW-1:0] ctl_startaddr = dsilite_startaddr_l[AXI_AW-1:0];
+    wire [AXI_AW-1:0] ctl_endaddr = dsilite_endaddr_l[AXI_AW-1:0];
 
     reg ctl_trigger; // internal DMA trigger
     wire ctl_busy;
@@ -232,11 +210,7 @@ module mu_dsilite #(
     localparam DSI_PIXEL_24BPP  = 8'h3e;
     localparam DSI_END_OF_XMIT  = 8'h08;
 
-    localparam DSI_SYNC_WORD    = 8'b00011101;
-
-    parameter DSI_LP_BIT_LEN    = 12'd16;
-    parameter DSI_LP_MIN_WAIT   = 12'd16;
-    parameter DSI_HS_EXIT_DELAY = 12'd2;
+    localparam DSI_SYNC_WORD    = 8'b10111000; //reversed of 00011101
 
     reg [15:0] dsi_outbuf; // Lower: lane 0 (DI), higher: lane 1 (WC LSB)
     reg [7:0] dsi_par2buf; // WC MSB
@@ -310,7 +284,7 @@ module mu_dsilite #(
         end
         SCAN_DAT_LP_WAIT: begin
             scan_h_cnt <= scan_h_cnt + 'd1;
-            if (scan_h_cnt == htotal - 'd1) begin
+            if (scan_h_cnt == DSI_RTLP_WAIT) begin
                 scan_h_cnt <= 'd0;
                 dsi_lp_dp <= 2'b00;
                 dsi_lp_dn <= 2'b11;
@@ -378,12 +352,12 @@ module mu_dsilite #(
                         // Valid pixel
                         data_cnt <= HACT_CYC;
                         pkt_is_pix <= 1'b1;
-                        dsi_outbuf <= {HACT_BYTES[7:0], DSI_BLANKING};
-                        dsi_par2buf <= {4'd0, HACT_BYTES[11:0]};
+                        dsi_outbuf <= {HACT_BYTES[7:0], DSI_PIXEL_24BPP};
+                        dsi_par2buf <= {4'd0, HACT_BYTES[11:8]};
                     end
                     else begin
                         // HFP
-                        data_cnt <= HFP;
+                        data_cnt <= {5'b0, HFP};
                         pkt_is_pix <= 1'b0;
                         dsi_outbuf <= {HFP[6:0], 1'b0, DSI_BLANKING};
                         dsi_par2buf <= 8'd0;
@@ -392,7 +366,7 @@ module mu_dsilite #(
                         scan_v_cnt <= scan_v_cnt + 'd1;
                     end
                 end
-                else if (scan_v_cnt == vtotal) begin
+                else if (scan_v_cnt == VTOTAL) begin
                     // Finished
                     scan_h_cnt <= 'd0;
                     data_cnt <= 'd0;
@@ -410,20 +384,23 @@ module mu_dsilite #(
                     dsi_par2buf <= {3'd0, BLKL_CYC[11:7]};
                 end
             end
-            state <= SCAN_DAT_HS_PKT2;
+            scan_state <= SCAN_DAT_HS_PKT2;
         end
         SCAN_DAT_HS_PKT2: begin
             dsi_outbuf <= {dsi_ecc, dsi_par2buf};
             if (data_cnt != 'd0) begin
                 // LPa, enter data phase
-                if (pkt_is_pix)
+                if (pkt_is_pix) begin
                     scan_state <= SCAN_DAT_HS_PIX1;
-                else
+                    scan_fifo_ready <= 1'b1;
+                end
+                else begin
                     scan_state <= SCAN_DAT_HS_BLK;
+                end
             end
             else begin
                 // SPa
-                if (scan_v_cnt == vtotal) begin
+                if (scan_v_cnt == VTOTAL) begin
                     // Exit
                     scan_state <= SCAN_DAT_HS_EXIT;
                 end
@@ -436,7 +413,7 @@ module mu_dsilite #(
         SCAN_DAT_HS_BLK: begin
             dsi_outbuf <= 'd0;
             data_cnt <= data_cnt - 'd1;
-            if (data_cnt == 'd0) begin
+            if (data_cnt == 'd1) begin
                 scan_state <= SCAN_DAT_HS_CRC;
             end
         end
@@ -444,36 +421,41 @@ module mu_dsilite #(
             // RG pixel 1
             dsi_outbuf <= {scan_pixel[15:8], scan_pixel[23:16]};
             dsi_par2buf <= scan_pixel[7:0];
-            scan_fifo_ready <= 1'b1;
+            scan_fifo_ready <= 1'b0;
             scan_state <= SCAN_DAT_HS_PIX2;
         end
         SCAN_DAT_HS_PIX2: begin
             // BR pixel 1 2
             dsi_outbuf <= {scan_pixel[23:16], dsi_par2buf};
-            scan_fifo_ready <= 1'b0;
+            scan_fifo_ready <= 1'b1;
             scan_state <= SCAN_DAT_HS_PIX3;
         end
         SCAN_DAT_HS_PIX3: begin
             // GB pixel 2
             dsi_outbuf <= {scan_pixel[7:0], scan_pixel[15:8]};
-            scan_fifo_ready <= 1'b1;
             data_cnt <= data_cnt - 'd1;
-            if (data_cnt == 'd0)
+            if (data_cnt == 'd1) begin
                 scan_state <= SCAN_DAT_HS_CRC;
-            else
+                scan_fifo_ready <= 1'b0;
+            end
+            else begin
                 scan_state <= SCAN_DAT_HS_PIX1;
+                scan_fifo_ready <= 1'b1;
+            end
         end
         SCAN_DAT_HS_CRC: begin
             dsi_outbuf <= 'hFFFF; // We don't do that here
             scan_state <= SCAN_DAT_HS_PKT1;
-            scan_fifo_ready <= 1'b0;
         end
         SCAN_DAT_HS_EXIT: begin
             scan_h_cnt <= scan_h_cnt + 'd1;
             if (scan_h_cnt == DSI_HS_EXIT_DELAY) begin
                 dsi_d_hsen <= 1'b0;
+                dsi_lp_dp <= 2'b11;
+                dsi_lp_dn <= 2'b11;
                 scan_state <= SCAN_DAT_LP_WAIT;
                 scan_h_cnt <= 'd0;
+                scan_v_cnt <= 'd0;
             end
         end
         default: begin
@@ -499,6 +481,7 @@ module mu_dsilite #(
 
     assign dsi_hsdat_ten = !dsi_d_hsen;
     assign dsi_hsck_ten = !dsi_c_hsen;
+    assign dsi_hs_dat = dsi_outbuf;
 
     mu_dsiecc mu_dsiecc (
         .d({dsi_par2buf, dsi_outbuf}),
