@@ -31,7 +31,9 @@ module mu_axiwrdma #(
     input  wire                 clk,    // Clock
     input  wire                 rst,    // Synchronous reset active high
     // AXI master port
+    /* verilator lint_off UNUSEDSIGNAL */
     `AXI_MASTER_IF(AXI_AW, AXI_DW, 1),  // Doesn't really need ID
+    /* verilator lint_on UNUSEDSIGNAL */
     // Data input
     input  wire [AXI_DW-1:0]    wr_din,
     input  wire                 wr_valid,
