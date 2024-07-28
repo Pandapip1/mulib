@@ -128,7 +128,6 @@ module mu_dsilite #(
     wire tgen_en = dsilite_pctl_clk_pix[0];
     wire tgen_use_ext_vsync = dsilite_pctl_clk_pix[1];
     wire [7:0] tgen_ext_vsync_delay = dsilite_pctl_clk_pix[15:8];
-    wire tgen_force_hs = dsilite_pctl_clk_pix[5];
 
     // DMA Data output
     wire [AXI_DW-1:0] dmard_dout;
@@ -515,8 +514,8 @@ module mu_dsilite #(
         end
     end
 
-    assign dsi_hsdat_ten = !(dsi_d_hsen || tgen_force_hs);
-    assign dsi_hsck_ten = !(dsi_c_hsen || tgen_force_hs);
+    assign dsi_hsdat_ten = !dsi_d_hsen;
+    assign dsi_hsck_ten = !dsi_c_hsen;
     assign dsi_hs_dat = dsi_outbuf;
 
     mu_dsiecc mu_dsiecc (
