@@ -33,7 +33,6 @@ module mu_fifo_async #(
     input  wire [DW-1:0]    wr_din,        // data to write
     input  wire             wr_valid,      // write fifo
     output wire             wr_ready,      // fifo not full
-    output reg              wr_full,       // fifo full
     // read port
     input  wire             rd_clk,
     input  wire             rd_nreset,
@@ -106,6 +105,7 @@ module mu_fifo_async #(
     end
 
     assign fifo_used = wr_binptr - rd_binptr_sync;
+    reg wr_full;
 
     always @(posedge wr_clk or negedge wr_nreset)
         if (~wr_nreset)

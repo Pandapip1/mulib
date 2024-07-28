@@ -37,7 +37,11 @@ module mu_dsilite #(
     parameter DSI_RTLP_WAIT     = 12'd512,
     parameter DSI_LP_BIT_LEN    = 12'd1,   // min 40+4 UI, max 85+6 UI ns
     parameter DSI_LP_MIN_WAIT   = 12'd8,
-    parameter DSI_HS_EXIT_DELAY = 12'd2
+    parameter DSI_HS_EXIT_DELAY = 12'd2,
+    parameter VBLK_RETURN_TO_LP = 1'b1,
+    parameter SEND_CRC          = 1'b0,
+    parameter DLY_HS_CLK_TO_DAT = 1'b0,
+    parameter SEND_TURNON       = 1'b0
 ) (
     input  wire         clk,        // Clock
     input  wire         clk_pix,    // Pixel clock, 24MHz
@@ -120,10 +124,11 @@ module mu_dsilite #(
 
     // Fields used in clk_pix domain
     wire [19:0] dsilite_pctl_clk_pix;
-    mu_dbsync #(20) pctl_sync (clk_pix, dsilite_pctl, dsilite_pctl_clk_pix);
+    mu_dbsync #(20) pctl_sync (clk, clk_pix, dsilite_pctl, dsilite_pctl_clk_pix);
     wire tgen_en = dsilite_pctl_clk_pix[0];
     wire tgen_use_ext_vsync = dsilite_pctl_clk_pix[1];
     wire [7:0] tgen_ext_vsync_delay = dsilite_pctl_clk_pix[15:8];
+    wire tgen_force_hs = dsilite_pctl_clk_pix[5];
 
     // DMA Data output
     wire [AXI_DW-1:0] dmard_dout;
@@ -138,7 +143,7 @@ module mu_dsilite #(
     wire ctl_error;
 
     wire ctl_trigger_apb_clk;
-    mu_dsync trigger_sync (clk, ctl_trigger, ctl_trigger_apb_clk);
+    mu_dsync trigger_sync (clk_pix, clk, ctl_trigger, ctl_trigger_apb_clk);
 
     mu_axirddma mu_axirddma (
         .clk(clk),
@@ -193,7 +198,6 @@ module mu_dsilite #(
         .wr_din(dmapix_data),
         .wr_valid(dmapix_valid),
         .wr_ready(dmapix_ready),
-        .wr_full(),
         .rd_clk(clk_pix),
         .rd_nreset(!rst_pix),
         .rd_dout(scan_pixel),
@@ -206,9 +210,12 @@ module mu_dsilite #(
     localparam DSI_VSYNC_END    = 8'h11;
     localparam DSI_HSYNC_START  = 8'h21;
     localparam DSI_HSYNC_END    = 8'h31;
+    localparam DSI_NULL         = 8'h09;
     localparam DSI_BLANKING     = 8'h19;
     localparam DSI_PIXEL_24BPP  = 8'h3e;
     localparam DSI_END_OF_XMIT  = 8'h08;
+    localparam DSI_TURNON       = 8'h32;
+    localparam DSI_SHUTDOWN     = 8'h22;
 
     localparam DSI_SYNC_WORD    = 8'b10111000; //reversed of 00011101
 
@@ -223,6 +230,10 @@ module mu_dsilite #(
 
     reg pkt_is_pix;
     reg [11:0] data_cnt;
+    reg send_init;
+
+    wire [15:0] dsi_crc;
+    reg dsi_crc_dvalid;
 
     reg [3:0] scan_state;
     localparam SCAN_IDLE = 4'd0;
@@ -278,8 +289,15 @@ module mu_dsilite #(
             if (scan_h_cnt == DSI_LP_BIT_LEN) begin
                 scan_h_cnt <= 'd0;
                 dsi_c_hsen <= 1'b1;
-                scan_state <= SCAN_DAT_LP_WAIT;
-                ctl_trigger <= 1'b1;
+                if (DLY_HS_CLK_TO_DAT) begin
+                    scan_state <= SCAN_DAT_LP_WAIT;
+                end
+                else begin
+                    dsi_lp_dp <= 2'b00;
+                    dsi_lp_dn <= 2'b11;
+                    scan_state <= SCAN_DAT_HS_01;
+                    ctl_trigger <= 1'b1;
+                end
             end
         end
         SCAN_DAT_LP_WAIT: begin
@@ -315,10 +333,20 @@ module mu_dsilite #(
                 scan_h_cnt <= 'd0;
                 dsi_outbuf <= {2{DSI_SYNC_WORD}};
                 scan_state <= SCAN_DAT_HS_PKT1;
+                if (SEND_TURNON)
+                    send_init <= 1'b1;
             end
         end
         SCAN_DAT_HS_PKT1: begin
             scan_h_cnt <= scan_h_cnt + 'd1;
+            if (SEND_TURNON && send_init) begin
+                send_init <= 1'b0;
+                data_cnt <= 'd0;
+                pkt_is_pix <= 1'b0;
+                dsi_outbuf <= {8'd0, DSI_TURNON};
+                dsi_par2buf <= 8'd0;
+                scan_h_cnt <= 'd0;
+            end
             if (scan_h_cnt == 'd0) begin
                 // Always start with send a sync packet
                 if (scan_v_cnt == 'd0) begin
@@ -366,7 +394,7 @@ module mu_dsilite #(
                         scan_v_cnt <= scan_v_cnt + 'd1;
                     end
                 end
-                else if (scan_v_cnt == VTOTAL) begin
+                else if ((scan_v_cnt == VTOTAL) && VBLK_RETURN_TO_LP) begin
                     // Finished
                     scan_h_cnt <= 'd0;
                     data_cnt <= 'd0;
@@ -382,6 +410,8 @@ module mu_dsilite #(
                     pkt_is_pix <= 1'b0;
                     dsi_outbuf <= {BLKL_CYC[6:0], 1'b0, DSI_BLANKING};
                     dsi_par2buf <= {3'd0, BLKL_CYC[11:7]};
+                    if ((scan_v_cnt == VTOTAL - 'd1) && !VBLK_RETURN_TO_LP)
+                        scan_v_cnt <= 'd0;
                 end
             end
             scan_state <= SCAN_DAT_HS_PKT2;
@@ -400,7 +430,7 @@ module mu_dsilite #(
             end
             else begin
                 // SPa
-                if (scan_v_cnt == VTOTAL) begin
+                if ((scan_v_cnt == VTOTAL) && VBLK_RETURN_TO_LP) begin
                     // Exit
                     scan_state <= SCAN_DAT_HS_EXIT;
                 end
@@ -412,6 +442,7 @@ module mu_dsilite #(
         end
         SCAN_DAT_HS_BLK: begin
             dsi_outbuf <= 'd0;
+            dsi_crc_dvalid <= 1'b1;
             data_cnt <= data_cnt - 'd1;
             if (data_cnt == 'd1) begin
                 scan_state <= SCAN_DAT_HS_CRC;
@@ -423,17 +454,20 @@ module mu_dsilite #(
             dsi_par2buf <= scan_pixel[7:0];
             scan_fifo_ready <= 1'b0;
             scan_state <= SCAN_DAT_HS_PIX2;
+            dsi_crc_dvalid <= 1'b1;
         end
         SCAN_DAT_HS_PIX2: begin
             // BR pixel 1 2
             dsi_outbuf <= {scan_pixel[23:16], dsi_par2buf};
             scan_fifo_ready <= 1'b1;
             scan_state <= SCAN_DAT_HS_PIX3;
+            dsi_crc_dvalid <= 1'b1;
         end
         SCAN_DAT_HS_PIX3: begin
             // GB pixel 2
             dsi_outbuf <= {scan_pixel[7:0], scan_pixel[15:8]};
             data_cnt <= data_cnt - 'd1;
+            dsi_crc_dvalid <= 1'b1;
             if (data_cnt == 'd1) begin
                 scan_state <= SCAN_DAT_HS_CRC;
                 scan_fifo_ready <= 1'b0;
@@ -444,7 +478,8 @@ module mu_dsilite #(
             end
         end
         SCAN_DAT_HS_CRC: begin
-            dsi_outbuf <= 'hFFFF; // We don't do that here
+            dsi_outbuf <= dsi_crc; // We don't do that here
+            dsi_crc_dvalid <= 1'b0;
             scan_state <= SCAN_DAT_HS_PKT1;
         end
         SCAN_DAT_HS_EXIT: begin
@@ -465,7 +500,7 @@ module mu_dsilite #(
         end
         endcase
 
-        if (rst) begin
+        if (rst_pix) begin
             scan_state <= SCAN_IDLE;
             scan_h_cnt <= 0;
             scan_v_cnt <= 0;
@@ -476,17 +511,30 @@ module mu_dsilite #(
             dsi_lp_cn <= 1'b1;
             dsi_lp_dp <= 2'b11;
             dsi_lp_dn <= 2'b11;
+            dsi_crc_dvalid <= 1'b0;
         end
     end
 
-    assign dsi_hsdat_ten = !dsi_d_hsen;
-    assign dsi_hsck_ten = !dsi_c_hsen;
+    assign dsi_hsdat_ten = !(dsi_d_hsen || tgen_force_hs);
+    assign dsi_hsck_ten = !(dsi_c_hsen || tgen_force_hs);
     assign dsi_hs_dat = dsi_outbuf;
 
     mu_dsiecc mu_dsiecc (
         .d({dsi_par2buf, dsi_outbuf}),
         .ecc({dsi_ecc})
     );
+
+    generate if (SEND_CRC) begin
+        mu_dsicrc mu_dsicrc (
+            .clk(clk_pix),
+            .rst(!dsi_crc_dvalid),
+            .data({dsi_outbuf[7:0], dsi_outbuf[15:8]}),
+            .data_valid(dsi_crc_dvalid),
+            .crc(dsi_crc)
+        );
+    end else begin
+        assign dsi_crc = 16'h0000;
+    end endgenerate
 
 endmodule
 

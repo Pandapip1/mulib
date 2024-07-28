@@ -29,6 +29,9 @@ module mu_dphy_7series #(
 ) (
     input  wire                 clk,
     input  wire                 rst,
+    output wire                 locked,
+    output wire                 clk_lcd,
+    output wire                 rst_lcd,
     input  wire                 hsck_ten,
     input  wire                 hsdat_ten,
     input  wire [LANES*8-1:0]   dat,
@@ -45,6 +48,7 @@ module mu_dphy_7series #(
     wire clkfbout;
     wire clkout0;
     wire clkout1;
+    wire clkout2;
     wire clkfbout_buf;
     wire mmcm_locked;
     MMCME2_ADV #(
@@ -53,18 +57,22 @@ module mu_dphy_7series #(
         .COMPENSATION         ("ZHOLD"),
         .STARTUP_WAIT         ("FALSE"),
         .DIVCLK_DIVIDE        (1),
-        .CLKFBOUT_MULT_F      (20.000),
+        .CLKFBOUT_MULT_F      (20.000), // 1GHz
         .CLKFBOUT_PHASE       (0.000),
         .CLKFBOUT_USE_FINE_PS ("FALSE"),
-        .CLKOUT0_DIVIDE_F     (5.000),
+        .CLKOUT0_DIVIDE_F     (8.000),  // 125MHz
         .CLKOUT0_PHASE        (0.000),
         .CLKOUT0_DUTY_CYCLE   (0.500),
         .CLKOUT0_USE_FINE_PS  ("FALSE"),
-        .CLKOUT1_DIVIDE       (5.000),
+        .CLKOUT1_DIVIDE       (8.000),  // 125MHz
         .CLKOUT1_PHASE        (90.000),
         .CLKOUT1_DUTY_CYCLE   (0.500),
         .CLKOUT1_USE_FINE_PS  ("FALSE"),
-        .CLKIN1_PERIOD        (31.25)
+        .CLKOUT2_DIVIDE       (32.000), // 31.25MHz
+        .CLKOUT2_PHASE        (0.000),
+        .CLKOUT2_DUTY_CYCLE   (0.500),
+        .CLKOUT2_USE_FINE_PS  ("FALSE"),
+        .CLKIN1_PERIOD        (20.00)
     ) mmcm_adv_inst (
         // Output clocks
         .CLKFBOUT            (clkfbout),
@@ -73,7 +81,7 @@ module mu_dphy_7series #(
         .CLKOUT0B            (),
         .CLKOUT1             (clkout1),
         .CLKOUT1B            (),
-        .CLKOUT2             (),
+        .CLKOUT2             (clkout2),
         .CLKOUT2B            (),
         .CLKOUT3             (),
         .CLKOUT3B            (),
@@ -107,19 +115,32 @@ module mu_dphy_7series #(
         .RST                 (rst)
     );
 
+    assign locked = mmcm_locked;
+
     BUFG clkfb_buf (
         .I(clkfbout),
         .O(clkfbout_buf)
     );
 
-    BUFG clkout0_buf (
+    BUFIO clkout0_buf (
         .I(clkout0),
         .O(ddr_bit_clk_serdes)
     );
 
-    BUFG clkout1_buf (
+    BUFIO clkout1_buf (
         .I(clkout1),
         .O(ddr_bit_clk_output)
+    );
+
+    BUFR clkout2_buf (
+        .I(clkout2),
+        .O(clk_lcd)
+    );
+
+    xpm_cdc_sync_rst lcd_rst_sync(
+        .dest_clk(clk_lcd),
+        .src_rst(!mmcm_locked),
+        .dest_rst(rst_lcd)
     );
 
     // Clock output
@@ -162,8 +183,8 @@ module mu_dphy_7series #(
             .OQ(dat_q),
             .OCE(1'b1),
             .CLK(ddr_bit_clk_serdes),
-            .RST(rst),
-            .CLKDIV(clk),
+            .RST(rst_lcd),
+            .CLKDIV(clk_lcd),
             .D8(dat[i*8+7]),
             .D7(dat[i*8+6]),
             .D6(dat[i*8+5]),

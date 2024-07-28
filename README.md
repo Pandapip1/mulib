@@ -16,4 +16,6 @@ Collection of IP cores used in my projects. See individual file for copyright in
 
 ## LICENSE
 
-MIT
+Other than the following exceptions, code are licensed under MIT.
+
+The CRC module inside DSI controller is licensed under LGPL. It's possible to use the module without CRC however.
