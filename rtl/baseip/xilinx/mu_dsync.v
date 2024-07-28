@@ -25,30 +25,18 @@
 // SOFTWARE.
 //
 module mu_dsync (
-    input  wire clk,  // clock
+    input  wire iclk,
+    input  wire oclk,
     input  wire in,   // input data
     output wire out   // synchronized data
 );
 
-    localparam STAGES = 2;
-    localparam RND = 1;
-
-    (* srl_style = "register" *)
-    reg     [STAGES:0] shiftreg;
-    integer            sync_delay;
-
-    always @(posedge clk) begin
-        shiftreg[STAGES:0] <= {shiftreg[STAGES-1:0], in};
-`ifndef SYNTHESIS
-        sync_delay <= {$random} % 2;
-`endif
-    end
-
-`ifdef SYNTHESIS
-    assign out = shiftreg[STAGES-1];
-`else
-    assign out = (|sync_delay & (|RND)) ? shiftreg[STAGES] : shiftreg[STAGES-1];
-`endif
+    xpm_cdc_single xpm_cdc_single (
+        .src_clk(iclk),
+        .dest_clk(oclk),
+        .src_in(in),
+        .dest_out(out)
+    );
 
 endmodule
 
