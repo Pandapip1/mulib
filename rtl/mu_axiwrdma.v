@@ -53,6 +53,7 @@ module mu_axiwrdma #(
     // Tieoff AXI AR/R channel, not used
     assign m_axi_awid = 'd0;
     assign m_axi_araddr = 'd0;
+    assign m_axi_arid = 'd0;
     assign m_axi_arlen = 'd0;
     assign m_axi_arsize = 'd0;
     assign m_axi_arburst = 'd0;
@@ -74,7 +75,7 @@ module mu_axiwrdma #(
     assign m_axi_wlast = (burstcntr == ctl_burstlen - 'd1);
     assign m_axi_wdata = wr_din;
     assign m_axi_wvalid = wr_valid && wrallowed;
-    assign m_axi_wready = wrallowed;
+    assign wr_ready = wrallowed;
     assign m_axi_wstrb = {(AXI_DW / 8){1'b1}};
 
     reg [7:0] inflight;
@@ -136,7 +137,7 @@ module mu_axiwrdma #(
 
             // Update burst counter
             if (whandshake) begin
-                if (wlast)
+                if (m_axi_wlast)
                     burstcntr <= 'd0;
                 else
                     burstcntr <= burstcntr + 'd1;
@@ -164,6 +165,9 @@ module mu_axiwrdma #(
             ctl_error <= 1'b0;
         end
     end
+
+    // Doesn't currently care the b-channel
+    assign m_axi_bready = 1'b1;
 
 endmodule
 
