@@ -27,7 +27,8 @@
 module mu_dbsync #(
     parameter W = 8
 ) (
-    input  wire         clk,
+    input  wire         iclk,
+    input  wire         oclk,
     input  wire [W-1:0] in,
     output wire [W-1:0] out
 );
@@ -36,7 +37,8 @@ module mu_dbsync #(
     generate
         for (i = 0; i < W; i = i + 1) begin
             mu_dsync dsync (
-                .clk(clk),
+                .iclk(iclk),
+                .oclk(oclk),
                 .in(in[i]),
                 .out(out[i])
             );

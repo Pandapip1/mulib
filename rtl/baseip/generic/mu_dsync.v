@@ -25,7 +25,9 @@
 // SOFTWARE.
 //
 module mu_dsync (
+    /* verilator lint_off UNUSEDSIGNAL */
     input  wire iclk,
+    /* verilator lint_on UNUSEDSIGNAL */
     input  wire oclk,
     input  wire in,   // input data
     output wire out   // synchronized data
@@ -38,7 +40,7 @@ module mu_dsync (
     reg     [STAGES:0] shiftreg;
     integer            sync_delay;
 
-    always @(posedge clk) begin
+    always @(posedge oclk) begin
         shiftreg[STAGES:0] <= {shiftreg[STAGES-1:0], in};
 `ifndef SYNTHESIS
         sync_delay <= {$random} % 2;

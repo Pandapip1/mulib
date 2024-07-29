@@ -3,8 +3,7 @@
 //
 // mu_dsync.v: Synchronizer
 //
-// This file is adapted from the lambdalib project
-// Copyright Lambda Project Authors. All rights Reserved.
+// Copyright 2024 Wenting Zhang <zephray@outlook.com>
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal

@@ -45,6 +45,7 @@ module mu_fifo_async #(
     // The last part is to support DEPTH of 1
     localparam AW = $clog2(DEPTH) + {31'h0, (DEPTH == 1)};
 
+    /* verilator lint_off UNUSEDSIGNAL */
     // local wires
     reg  [AW:0] wr_grayptr;
     reg  [AW:0] wr_binptr;
@@ -61,6 +62,7 @@ module mu_fifo_async #(
     wire [AW:0] rd_binptr_nxt;
     wire [AW:0] rd_binptr_mem_nxt;
     wire [AW:0] rd_grayptr_sync;
+    /* verilator lint_on UNUSEDSIGNAL */
 
     genvar i;
 

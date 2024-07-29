@@ -47,7 +47,8 @@ module mu_widthadapt_1_to_4 #(
             (fifo_level == 3) ? {fifo[OW-1:IW], wr_data} :
             (fifo_level == 2) ? {fifo[OW-1:IW*2], wr_data, {IW{1'b0}}} :
             (fifo_level == 1) ? {fifo[OW-1:IW*3], wr_data, {(IW*2){1'b0}}} :
-            ((fifo_level == 0) || (fifo_level == 4)) ? {wr_data, {(IW*3){1'b0}}} : 'bx;
+            ((fifo_level == 0) || (fifo_level == 4)) ? {wr_data, {(IW*3){1'b0}}} :
+            {OW{1'bx}};
 
     always @(posedge clk) begin
         if (fifo_full) begin

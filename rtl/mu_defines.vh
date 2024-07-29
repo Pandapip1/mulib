@@ -146,7 +146,7 @@
     wire [1:0]              ``prefix``axi_rresp;\
     wire                    ``prefix``axi_rlast;\
     wire                    ``prefix``axi_rvalid;\
-    wire                    ``prefix``axi_rready;
+    wire                    ``prefix``axi_rready
 
 `define AXI_CONN(prefix_left, prefix_right) \
     .``prefix_left``axi_awid(``prefix_right``axi_awid),\

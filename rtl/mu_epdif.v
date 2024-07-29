@@ -240,8 +240,8 @@ module mu_epdif #(
     endgenerate
 
     // AXI crossbar for RDDMA
-    `AXI_WIRES(dma0_, AXI_AW, AXI_DW, 1)
-    `AXI_WIRES(dma1_, AXI_AW, AXI_DW, 1)
+    `AXI_WIRES(dma0_, AXI_AW, AXI_DW, 1);
+    `AXI_WIRES(dma1_, AXI_AW, AXI_DW, 1);
 
     /* verilator lint_off PINMISSING */
     axi_crossbar_wrap_2x1 #(

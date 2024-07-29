@@ -1,3 +1,4 @@
+`timescale 1ns / 1ps
 /* 
  * This code is based on the DSI Core
  * Copyright (C) 2013-2014 twl <twlostow@printf.cc>

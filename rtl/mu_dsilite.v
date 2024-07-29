@@ -48,7 +48,9 @@ module mu_dsilite #(
     input  wire         rst,
     input  wire         rst_pix,
 	// APB device port for register access
+    /* verilator lint_off UNUSEDSIGNAL */
     `APB_SLAVE_IF,
+    /* verilator lint_on UNUSEDSIGNAL */
 	// AXI host port for direct memory access
     `AXI_MASTER_IF(AXI_AW, AXI_DW, 1), // Doesn't really need ID
 	// Display interface
@@ -123,11 +125,13 @@ module mu_dsilite #(
     wire [7:0] ctl_maxinflight = dsilite_dmactl[15:8];
 
     // Fields used in clk_pix domain
+    /* verilator lint_off UNUSEDSIGNAL */
     wire [19:0] dsilite_pctl_clk_pix;
     mu_dbsync #(20) pctl_sync (clk, clk_pix, dsilite_pctl, dsilite_pctl_clk_pix);
     wire tgen_en = dsilite_pctl_clk_pix[0];
     wire tgen_use_ext_vsync = dsilite_pctl_clk_pix[1];
     wire [7:0] tgen_ext_vsync_delay = dsilite_pctl_clk_pix[15:8];
+    /* verilator lint_on UNUSEDSIGNAL */
 
     // DMA Data output
     wire [AXI_DW-1:0] dmard_dout;
@@ -138,8 +142,11 @@ module mu_dsilite #(
     wire [AXI_AW-1:0] ctl_endaddr = dsilite_endaddr_l[AXI_AW-1:0];
 
     reg ctl_trigger; // internal DMA trigger
+    /* verilator lint_off UNUSEDSIGNAL */
+    // TODO: Collect information about error and underrun
     wire ctl_busy;
     wire ctl_error;
+    /* verilator lint_on UNUSEDSIGNAL */
 
     wire ctl_trigger_apb_clk;
     mu_dsync trigger_sync (clk_pix, clk, ctl_trigger, ctl_trigger_apb_clk);
@@ -206,15 +213,15 @@ module mu_dsilite #(
 
     // Timing and Packet Gen
     localparam DSI_VSYNC_START  = 8'h01;
-    localparam DSI_VSYNC_END    = 8'h11;
+    //localparam DSI_VSYNC_END    = 8'h11;
     localparam DSI_HSYNC_START  = 8'h21;
-    localparam DSI_HSYNC_END    = 8'h31;
-    localparam DSI_NULL         = 8'h09;
+    //localparam DSI_HSYNC_END    = 8'h31;
+    //localparam DSI_NULL         = 8'h09;
     localparam DSI_BLANKING     = 8'h19;
     localparam DSI_PIXEL_24BPP  = 8'h3e;
     localparam DSI_END_OF_XMIT  = 8'h08;
     localparam DSI_TURNON       = 8'h32;
-    localparam DSI_SHUTDOWN     = 8'h22;
+    //localparam DSI_SHUTDOWN     = 8'h22;
 
     localparam DSI_SYNC_WORD    = 8'b10111000; //reversed of 00011101
 
@@ -232,7 +239,9 @@ module mu_dsilite #(
     reg send_init;
 
     wire [15:0] dsi_crc;
-    reg dsi_crc_dvalid;
+    /* verilator lint_off UNUSEDSIGNAL */
+    reg dsi_crc_dvalid; // Used only if CRC is enabled
+    /* verilator lint_on UNUSEDSIGNAL */
 
     reg [3:0] scan_state;
     localparam SCAN_IDLE = 4'd0;
@@ -251,9 +260,11 @@ module mu_dsilite #(
     localparam SCAN_DAT_HS_CRC = 4'd13;
     localparam SCAN_DAT_HS_EXIT = 4'd14;
 
+    /* verilator lint_off WIDTHEXPAND */
     //wire scan_in_vbp = (scan_v_cnt < (vsync + vbp));
     wire scan_in_vact = (scan_v_cnt >= VBP) && (scan_v_cnt < (VBP + VACT));
     //wire scan_in_vfp = (scan_v_cnt >= (vsync + vbp + vact));
+    /* verilator lint_on WIDTHEXPAND */
 
     always @(posedge clk_pix) begin
         case (scan_state)
@@ -370,7 +381,7 @@ module mu_dsilite #(
                     scan_h_cnt <= scan_h_cnt + 'd1;
                     if (scan_h_cnt == 'd1) begin
                         // HBP
-                        data_cnt <= HBP;
+                        data_cnt <= {5'b0, HBP};
                         pkt_is_pix <= 1'b0;
                         dsi_outbuf <= {HBP[6:0], 1'b0, DSI_BLANKING};
                         dsi_par2buf <= 8'd0;
@@ -523,7 +534,7 @@ module mu_dsilite #(
         .ecc({dsi_ecc})
     );
 
-    generate if (SEND_CRC) begin
+    generate if (SEND_CRC) begin: gen_crc
         mu_dsicrc mu_dsicrc (
             .clk(clk_pix),
             .rst(!dsi_crc_dvalid),
@@ -531,7 +542,7 @@ module mu_dsilite #(
             .data_valid(dsi_crc_dvalid),
             .crc(dsi_crc)
         );
-    end else begin
+    end else begin: gen_crc_tieoff
         assign dsi_crc = 16'h0000;
     end endgenerate
 

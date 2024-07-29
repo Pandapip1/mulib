@@ -28,7 +28,9 @@ module mu_gpio (
     input  wire         clk,    // Clock
     input  wire         rst,    // Synchronous reset active high
     // APB device port for register access
+    /* verilator lint_off UNUSEDSIGNAL */
     `APB_SLAVE_IF,
+    /* verilator lint_on UNUSEDSIGNAL */
     // GPIO
     output wire [31:0]  gpio_out,
     input  wire [31:0]  gpio_in,
