@@ -40,11 +40,13 @@ module mu_dcif #(
     input  wire [15:0]  dvp_d,
     input  wire         dvp_hsync,
     input  wire         dvp_vsync,
-    input  wire         dvp_pclk
+    input  wire         dvp_pclk,
+    input  wire         dvp_rst
 );
 
     localparam DCIF_REG_PCTL            = 16'h0;
     localparam DCIF_REG_DMACTL          = 16'h4;
+    localparam DCIF_REG_FBSWAP          = 16'h8;
     localparam DCIF_REG_VBLK            = 16'h10;
     localparam DCIF_REG_VACT            = 16'h14;
     localparam DCIF_REG_HBLK            = 16'h18;
@@ -69,24 +71,31 @@ module mu_dcif #(
 
     // Signals for register update
     reg fbswap_allowed;
-    wire fbswap_requested = dcif_pctl[20];
+    reg fbswap_done;
+    reg fbswap_requested;
+
 
     // APB Access
     always @(posedge clk) begin
         // Update registers
-        if (fbswap_allowed && fbswap_requested) begin
+        if (fbswap_allowed && fbswap_requested && !fbswap_done) begin
             // Clear flag and swap framebuffer registers
-            dcif_pctl[20] <= 1'b0;
+            fbswap_requested <= 1'b0;
+            fbswap_done <= 1'b1;
             dcif_startaddr1_l <= dcif_startaddr0_l;
             dcif_endaddr1_l <= dcif_endaddr0_l;
             dcif_startaddr0_l <= dcif_startaddr1_l;
             dcif_endaddr0_l <= dcif_endaddr1_l;
         end
 
+        if (!fbswap_allowed)
+            fbswap_done <= 1'b0;
+
         if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
             case (s_apb_paddr[15:0])
             DCIF_REG_PCTL: dcif_pctl <= s_apb_pwdata;
             DCIF_REG_DMACTL: dcif_dmactl <= s_apb_pwdata[15:0];
+            DCIF_REG_FBSWAP: fbswap_requested <= s_apb_pwdata[0];
             DCIF_REG_VBLK: dcif_vblk <= s_apb_pwdata[11:0];
             DCIF_REG_VACT: dcif_vact <= s_apb_pwdata[15:0];
             DCIF_REG_HBLK: dcif_hblk <= s_apb_pwdata[11:0];
@@ -102,6 +111,8 @@ module mu_dcif #(
         if (rst) begin
             dcif_pctl <= 32'd0;
             dcif_dmactl <= 16'd0;
+            fbswap_requested <= 1'b0;
+            fbswap_done <= 1'b0;
         end
     end
 
@@ -111,6 +122,7 @@ module mu_dcif #(
         case (s_apb_paddr[15:0])
         DCIF_REG_PCTL: reg_rd = dcif_pctl;
         DCIF_REG_DMACTL: reg_rd = {16'd0, dcif_dmactl};
+        DCIF_REG_FBSWAP: reg_rd = {31'd0, fbswap_requested};
         DCIF_REG_VBLK: reg_rd = {20'd0, dcif_vblk};
         DCIF_REG_VACT: reg_rd = {16'd0, dcif_vact};
         DCIF_REG_HBLK: reg_rd = {20'd0, dcif_hblk};
@@ -157,16 +169,6 @@ module mu_dcif #(
     wire ctl_use_hsync = dcif_pctl_clk_pix[2];
     wire ctl_vsync_pol = dcif_pctl_clk_pix[16];
     wire ctl_hsync_pol = dcif_pctl_clk_pix[17];
-    wire ctl_den_pol = dcif_pctl_clk_pix[18];
-    wire ctl_pclk_pol = dcif_pctl_clk_pix[19];
-
-    // Synchronizing reset to this clock
-    wire dvp_rst;
-    mu_rsync dvp_rst_sync (
-        .oclk(dvp_pclk),
-        .in(rst),
-        .out(dvp_rst)
-    );
 
     // Flop in external signals
     reg hsync;
@@ -261,7 +263,7 @@ module mu_dcif #(
         .OW(64)
     ) pix_width_adapt (
         .clk(dvp_pclk),
-        .rst(rst),
+        .rst(dvp_rst),
         .wr_data(pixin_data),
         .wr_valid(pixin_valid),
         .wr_ready(), // TODO: Overrun detection
@@ -276,7 +278,7 @@ module mu_dcif #(
     wire fifo_ready;
     mu_fifo_async #(.DW(64), .DEPTH(256)) pixel_fifo (
         .wr_clk(dvp_pclk),
-        .wr_nreset(!rst),
+        .wr_nreset(!dvp_rst),
         .wr_din(pixin64_data),
         .wr_valid(pixin64_valid),
         .wr_ready(pixin64_ready),
