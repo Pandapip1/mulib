@@ -42,6 +42,8 @@ module mu_gpio (
     localparam GPIO_REG_BSR     = 16'h8;
     localparam GPIO_REG_BCR     = 16'hC;
     localparam GPIO_REG_OER     = 16'h10;
+    localparam GPIO_REG_OESR    = 16'h14;
+    localparam GPIO_REG_OECR    = 16'h18;
 
     reg [31:0] gpio_odr;
     reg [31:0] gpio_idr;
@@ -55,6 +57,8 @@ module mu_gpio (
             GPIO_REG_BSR: gpio_odr <= gpio_odr | s_apb_pwdata;
             GPIO_REG_BCR: gpio_odr <= gpio_odr & ~s_apb_pwdata;
             GPIO_REG_OER: gpio_oer <= s_apb_pwdata;
+            GPIO_REG_OESR: gpio_oer <= gpio_oer | s_apb_pwdata;
+            GPIO_REG_OECR: gpio_oer <= gpio_oer & ~s_apb_pwdata;
             default: ; // nothing
             endcase
         end
