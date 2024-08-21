@@ -68,10 +68,6 @@ module mu_dphy_7series #(
         .CLKOUT1_PHASE        (90.000),
         .CLKOUT1_DUTY_CYCLE   (0.500),
         .CLKOUT1_USE_FINE_PS  ("FALSE"),
-        .CLKOUT2_DIVIDE       (32.000), // 31.25MHz
-        .CLKOUT2_PHASE        (0.000),
-        .CLKOUT2_DUTY_CYCLE   (0.500),
-        .CLKOUT2_USE_FINE_PS  ("FALSE"),
         .CLKIN1_PERIOD        (20.00)
     ) mmcm_adv_inst (
         // Output clocks
@@ -81,7 +77,7 @@ module mu_dphy_7series #(
         .CLKOUT0B            (),
         .CLKOUT1             (clkout1),
         .CLKOUT1B            (),
-        .CLKOUT2             (clkout2),
+        .CLKOUT2             (),
         .CLKOUT2B            (),
         .CLKOUT3             (),
         .CLKOUT3B            (),
@@ -124,17 +120,35 @@ module mu_dphy_7series #(
 
     BUFIO clkout0_buf (
         .I(clkout0),
-        .O(ddr_bit_clk_serdes)
+        .O(ddr_bit_clk_output)
     );
 
     BUFIO clkout1_buf (
         .I(clkout1),
-        .O(ddr_bit_clk_output)
+        .O(ddr_bit_clk_serdes)
     );
 
-    BUFR clkout2_buf (
-        .I(clkout2),
+    wire fwd_clk_div;
+    BUFR #(
+        .BUFR_DIVIDE(4)
+    ) clkout0_bufr (
+        .I(clkout0),
+        .O(fwd_clk_div)
+    );
+
+    BUFR #(
+        .BUFR_DIVIDE(4)
+    ) clkout1_bufr (
+        .I(clkout1),
         .O(clk_lcd)
+    );
+    
+    wire fwd_clk_rst;
+
+    xpm_cdc_sync_rst fwd_rst_sync(
+        .dest_clk(fwd_clk_div),
+        .src_rst(!mmcm_locked),
+        .dest_rst(fwd_clk_rst)
     );
 
     xpm_cdc_sync_rst lcd_rst_sync(
@@ -145,25 +159,51 @@ module mu_dphy_7series #(
 
     // Clock output
     wire clk_q;
-    ODDR #(
-        .DDR_CLK_EDGE("OPPOSITE_EDGE"),
-        .INIT(0),
-        .SRTYPE("SYNC")
-    ) clk_oddr (
-        .Q(clk_q),
-        .C(ddr_bit_clk_output),
-        .CE(1),
-        .D1(1),
-        .D2(0),
-        .R(0),
-        .S(0)
+    wire clk_tq;
+    // Data output
+    OSERDESE2 #(
+        .DATA_WIDTH(8),
+        .TRISTATE_WIDTH(1),
+        .DATA_RATE_OQ("DDR"),
+        .DATA_RATE_TQ("SDR"),
+        .SERDES_MODE("MASTER"),
+        .SRVAL_OQ(0),
+        .SRVAL_TQ(1)
+    ) data_serdes (
+        .OQ(clk_q),
+        .OCE(1'b1),
+        .CLK(ddr_bit_clk_output),
+        .RST(fwd_clk_rst),
+        .CLKDIV(fwd_clk_div),
+        .D8(1'b1),
+        .D7(1'b0),
+        .D6(1'b1),
+        .D5(1'b0),
+        .D4(1'b1),
+        .D3(1'b0),
+        .D2(1'b1),
+        .D1(1'b0),
+        .TQ(clk_tq),
+        .T1(hsck_ten),
+        .T2(hsck_ten),
+        .T3(hsck_ten),
+        .T4(hsck_ten),
+        .TCE(1'b1),
+        .TBYTEIN(1'b0),
+        .TBYTEOUT(),
+        .OFB(),
+        .TFB(),
+        .SHIFTOUT1(),
+        .SHIFTOUT2(),
+        .SHIFTIN1(1'b0),
+        .SHIFTIN2(1'b0)
     );
 
     OBUFTDS obuf_clk (
         .O(dsi_hs_cp),
         .OB(dsi_hs_cn),
         .I(clk_q),
-        .T(hsck_ten)
+        .T(clk_tq)
     );
 
     genvar i;
@@ -209,7 +249,7 @@ module mu_dphy_7series #(
             .SHIFTIN2(1'b0)
         );
 
-        OBUFTDS obuf_clk (
+        OBUFTDS obuf_dat (
             .O(dsi_hs_dp[i]),
             .OB(dsi_hs_dn[i]),
             .I(dat_q),
