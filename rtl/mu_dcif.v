@@ -146,16 +146,21 @@ module mu_dcif #(
     // entering this block.
     /* verilator lint_off UNUSEDSIGNAL */
     wire [31:0] dcif_pctl_clk_pix;
-    wire [11:0] dcif_vblk_clk_pix;
-    wire [15:0] dcif_vact_clk_pix;
-    wire [11:0] dcif_hblk_clk_pix;
-    wire [15:0] dcif_hact_clk_pix;
+    wire [11:0] dcif_vblk_clk_pix_pre;
+    wire [15:0] dcif_vact_clk_pix_pre;
+    wire [11:0] dcif_hblk_clk_pix_pre;
+    wire [15:0] dcif_hact_clk_pix_pre;
     /* verilator lint_on UNUSEDSIGNAL */
     mu_dbsync #(32) pctl_sync (clk, dvp_pclk, dcif_pctl, dcif_pctl_clk_pix);
-    mu_dbsync #(12) vblk_sync (clk, dvp_pclk, dcif_vblk, dcif_vblk_clk_pix);
-    mu_dbsync #(16) vact_sync (clk, dvp_pclk, dcif_vact, dcif_vact_clk_pix);
-    mu_dbsync #(12) hblk_sync (clk, dvp_pclk, dcif_hblk, dcif_hblk_clk_pix);
-    mu_dbsync #(16) hact_sync (clk, dvp_pclk, dcif_hact, dcif_hact_clk_pix);
+    mu_dbsync #(12) vblk_sync (clk, dvp_pclk, dcif_vblk, dcif_vblk_clk_pix_pre);
+    mu_dbsync #(16) vact_sync (clk, dvp_pclk, dcif_vact, dcif_vact_clk_pix_pre);
+    mu_dbsync #(12) hblk_sync (clk, dvp_pclk, dcif_hblk, dcif_hblk_clk_pix_pre);
+    mu_dbsync #(16) hact_sync (clk, dvp_pclk, dcif_hact, dcif_hact_clk_pix_pre);
+
+    reg [11:0] dcif_vblk_clk_pix;
+    reg [15:0] dcif_vact_clk_pix;
+    reg [11:0] dcif_hblk_clk_pix;
+    reg [15:0] dcif_hact_clk_pix;
 
     /* verilator lint_off WIDTHTRUNC */
     /* verilator lint_off WIDTHEXPAND */
@@ -214,6 +219,10 @@ module mu_dcif #(
             dma_enable_clk_pix <= 1'b0;
             if (ctl_en) begin
                 state <= STATE_WAITVSYNC;
+                dcif_vblk_clk_pix <= dcif_vblk_clk_pix_pre;
+                dcif_vact_clk_pix <= dcif_vact_clk_pix_pre;
+                dcif_hblk_clk_pix <= dcif_hblk_clk_pix_pre;
+                dcif_hact_clk_pix <= dcif_hact_clk_pix_pre;
             end
         end
         STATE_WAITVSYNC: begin
