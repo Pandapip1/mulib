@@ -24,27 +24,29 @@
 // SOFTWARE.
 //
 module mu_epdif_wvfmlut #(
-    parameter AW = 14 // In 2-bit words
+    parameter AW = 14, // In 2-bit words
+    parameter DW = 2, // In output bits
+    parameter RDW = DW * 4 // RAM bit width
 ) (
     input wire clk,
     // Write port, in 8bit
     input wire we,
     input wire [AW-3:0] addr,
-    input wire [7:0] din,
+    input wire [RDW-1:0] din,
     // Read port A, in 2bit
     input wire [AW-1:0] addra,
-    output wire [1:0] douta,
+    output reg [DW-1:0] douta,
     // Read port B, in 2bit
     input wire [AW-1:0] addrb,
-    output wire [1:0] doutb
+    output reg [DW-1:0] doutb
 );
 
-    wire [7:0] bram_douta;
-    wire [7:0] bram_doutb;
+    wire [RDW-1:0] bram_douta;
+    wire [RDW-1:0] bram_doutb;
 
     mu_ram_2rw #(
         .AW(AW-2),
-        .DW(8)
+        .DW(RDW)
     ) mu_ram_2rw (
         .clka(clk),
         .wea(we),
@@ -54,21 +56,21 @@ module mu_epdif_wvfmlut #(
         .clkb(clk),
         .web(1'b0),
         .addrb(addrb[AW-1:2]),
-        .dinb(8'b0),
+        .dinb('d0),
         .doutb(bram_doutb)
     );
 
-    assign douta =
-        (addra[1:0] == 2'd0) ? bram_douta[1:0] :
-        (addra[1:0] == 2'd1) ? bram_douta[3:2] :
-        (addra[1:0] == 2'd2) ? bram_douta[5:4] :
-        (addra[1:0] == 2'd3) ? bram_douta[7:6] : 2'bx;
-
-    assign doutb =
-        (addrb[1:0] == 2'd0) ? bram_doutb[1:0] :
-        (addrb[1:0] == 2'd1) ? bram_doutb[3:2] :
-        (addrb[1:0] == 2'd2) ? bram_doutb[5:4] :
-        (addrb[1:0] == 2'd3) ? bram_doutb[7:6] : 2'bx;
+    integer i;
+    always @(*) begin
+        douta = 'bx;
+        doutb = 'bx;
+        for (i = 0; i < 4; i = i + 1) begin
+            if (addra[1:0] == i)
+                douta = bram_douta[i*DW+:DW];
+            if (addrb[1:0] == i)
+                doutb = bram_doutb[i*DW+:DW];
+        end
+    end
 
 endmodule
 

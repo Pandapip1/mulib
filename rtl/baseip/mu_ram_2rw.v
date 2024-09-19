@@ -57,8 +57,4 @@ module mu_ram_2rw #(
             doutb <= mem[addrb];
     end
 
-    initial begin
-        $readmemh("wvfm.mem", mem);
-    end
-
 endmodule

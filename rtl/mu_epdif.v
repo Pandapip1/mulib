@@ -27,7 +27,9 @@
 module mu_epdif #(
     parameter AXI_AW = 32,
     parameter AXI_DW = 64,  // This module only works with 64-bit wide AXI
-    parameter WVFM_MAX_FRAMES = 64
+    parameter WVFM_MAX_FRAMES = 64,
+    parameter MV_EN = 1, // Enable multi-voltage panel support
+    parameter BW = MV_EN ? 24 : 16 // EPD data bus width
 ) (
     input  wire         clk,        // Clock
     input  wire         clk_pix,    // Pixel clock
@@ -44,7 +46,7 @@ module mu_epdif #(
     output wire         epd_sdclk,
     output reg          epd_sdle,
     output reg          epd_sdoe,
-    output reg [15:0]   epd_sd,
+    output reg [BW-1:0] epd_sd,
     output reg          epd_sdce0
 );
 
@@ -54,6 +56,7 @@ module mu_epdif #(
     localparam EPDIF_REG_DCCTL          = 16'h0;
     localparam EPDIF_REG_DMACTL         = 16'h4;
     localparam EPDIF_REG_EPDCTL         = 16'h8;
+    localparam EPDIF_REG_DEBUG          = 16'hC;
     localparam EPDIF_REG_VPORCH         = 16'h10;
     localparam EPDIF_REG_VACT           = 16'h14;
     localparam EPDIF_REG_HPORCH         = 16'h18;
@@ -78,6 +81,7 @@ module mu_epdif #(
     reg [31:0] epdif_dcctl;
     reg [15:0] epdif_dmactl;
     reg [7:0] epdif_epdctl;
+    reg [BW-1:0] epdif_debug;
     reg [23:0] epdif_vporch;
     reg [11:0] epdif_vact;
     reg [23:0] epdif_hporch;
@@ -117,6 +121,7 @@ module mu_epdif #(
             EPDIF_REG_DCCTL: epdif_dcctl <= s_apb_pwdata;
             EPDIF_REG_DMACTL: epdif_dmactl <= s_apb_pwdata[15:0];
             EPDIF_REG_EPDCTL: epdif_epdctl <= s_apb_pwdata[7:0];
+            EPDIF_REG_DEBUG: epdif_debug <= s_apb_pwdata[BW-1:0];
             EPDIF_REG_VPORCH: epdif_vporch <= s_apb_pwdata[23:0];
             EPDIF_REG_VACT: epdif_vact <= s_apb_pwdata[11:0];
             EPDIF_REG_HPORCH: epdif_hporch <= s_apb_pwdata[23:0];
@@ -189,20 +194,25 @@ module mu_epdif #(
     /* verilator lint_off UNUSEDSIGNAL */
     wire [31:0] epdif_dcctl_clk_pix;
     wire [7:0] epdif_epdctl_clk_pix;
+    wire [BW-1:0] epdif_debug_clk_pix;
     wire [23:0] epdif_vporch_clk_pix;
     wire [11:0] epdif_vact_clk_pix;
     wire [23:0] epdif_hporch_clk_pix;
     wire [11:0] epdif_hact_clk_pix;
     /* verilator lint_on UNUSEDSIGNAL */
-    mu_dbsync #(32) dcctl_sync (clk_pix, epdif_dcctl, epdif_dcctl_clk_pix);
-    mu_dbsync #(8) epdctl_sync (clk_pix, epdif_epdctl, epdif_epdctl_clk_pix);
-    mu_dbsync #(24) vporch_sync (clk_pix, epdif_vporch, epdif_vporch_clk_pix);
-    mu_dbsync #(12) vact_sync (clk_pix, epdif_vact, epdif_vact_clk_pix);
-    mu_dbsync #(24) hporch_sync (clk_pix, epdif_hporch, epdif_hporch_clk_pix);
-    mu_dbsync #(12) hact_sync (clk_pix, epdif_hact, epdif_hact_clk_pix);
+    mu_dbsync #(32) dcctl_sync (clk, clk_pix, epdif_dcctl, epdif_dcctl_clk_pix);
+    mu_dbsync #(8) epdctl_sync (clk, clk_pix, epdif_epdctl, epdif_epdctl_clk_pix);
+    mu_dbsync #(BW) debug_sync (clk, clk_pix, epdif_debug, epdif_debug_clk_pix);
+    mu_dbsync #(24) vporch_sync (clk, clk_pix, epdif_vporch, epdif_vporch_clk_pix);
+    mu_dbsync #(12) vact_sync (clk, clk_pix, epdif_vact, epdif_vact_clk_pix);
+    mu_dbsync #(24) hporch_sync (clk, clk_pix, epdif_hporch, epdif_hporch_clk_pix);
+    mu_dbsync #(12) hact_sync (clk, clk_pix, epdif_hact, epdif_hact_clk_pix);
 
     wire tgen_en = epdif_dcctl_clk_pix[0];
     wire [WVFM_FBITS-1:0] wvfm_length = epdif_epdctl_clk_pix[WVFM_FBITS-1:0];
+    wire out_en = epdif_dcctl_clk_pix[10];
+    wire outdbg_en = epdif_dcctl_clk_pix[8];
+    wire revpol = epdif_dcctl_clk_pix[9];
     wire [3:0] fb0_fixedval = epdif_dcctl_clk_pix[27:24];
     wire [3:0] fb1_fixedval = epdif_dcctl_clk_pix[31:28];
 
@@ -268,7 +278,7 @@ module mu_epdif #(
     reg ctl_trigger; // internal DMA trigger
 
     wire ctl_trigger_apb_clk;
-    mu_dsync trigger_sync (clk, ctl_trigger, ctl_trigger_apb_clk);
+    mu_dsync trigger_sync (clk_pix, clk, ctl_trigger, ctl_trigger_apb_clk);
     wire ctl_trigger0 = ctl_trigger_apb_clk &&
         ((fbmode == FBMODE_DUAL) || (fbmode == FBMODE_ONLY_FB0));
     wire ctl_trigger1 = ctl_trigger_apb_clk &&
@@ -441,7 +451,6 @@ module mu_epdif #(
         .wr_din(dma0fifo_data),
         .wr_valid(dma0fifo_valid),
         .wr_ready(dma0fifo_ready),
-        .wr_full(),
         .rd_clk(clk_pix),
         .rd_nreset(!rst_pix),
         .rd_dout(fb0_pixel),
@@ -455,7 +464,6 @@ module mu_epdif #(
         .wr_din(dma1fifo_data),
         .wr_valid(dma1fifo_valid),
         .wr_ready(dma1fifo_ready),
-        .wr_full(),
         .rd_clk(clk_pix),
         .rd_nreset(!rst_pix),
         .rd_dout(fb1_pixel),
@@ -535,7 +543,7 @@ module mu_epdif #(
 
     wire epd_update_done_clk_pix = scan_state == SCAN_DONE;
     wire epd_update_done;
-    mu_dsync scan_done_sync (clk, epd_update_done_clk_pix, epd_update_done);
+    mu_dsync scan_done_sync (clk_pix, clk, epd_update_done_clk_pix, epd_update_done);
 
     /* verilator lint_off width */
     wire scan_in_vsync = (scan_state != SCAN_IDLE) ? (
@@ -552,6 +560,9 @@ module mu_epdif #(
     wire scan_in_hsync = (scan_state != SCAN_IDLE) ? (
         (scan_h_cnt >= hfp) &&
         (scan_h_cnt < (hfp + hsync))) : 1'b0;
+    wire scan_in_drst = (scan_state != SCAN_IDLE) ? (
+        (scan_h_cnt >= (hfp + 10)) &&
+        (scan_h_cnt < (hfp + hsync + hbp - 2))) : 1'b0;
     wire scan_in_hbp = (scan_state != SCAN_IDLE) ? (
         (scan_h_cnt >= (hfp + hsync)) &&
         (scan_h_cnt < (hfp + hsync + hbp))) : 1'b0;
@@ -596,16 +607,19 @@ module mu_epdif #(
         endcase
     end
 
+    localparam PDW = MV_EN ? 3 : 2; // pixel width
+    localparam LDW = MV_EN ? 4 : 2; // LUT width
+    localparam LWW = LDW * 4; // LUT write width
+
     wire [31:0] lutwrfifo_rd_data;
     wire lutwrfifo_rd_valid;
     wire lutwrfifo_rd_ready;
-    mu_fifo_async #(.DW(32), .DEPTH(4)) lutwr_fifo (
+    mu_fifo_async #(.DW(32), .DEPTH(16)) lutwr_fifo (
         .wr_clk(clk),
         .wr_nreset(!rst),
         .wr_din(lutwrfifo_data),
         .wr_valid(lutwrfifo_valid),
         .wr_ready(lutwrfifo_ready),
-        .wr_full(),
         .rd_clk(clk_pix),
         .rd_nreset(!rst_pix),
         .rd_dout(lutwrfifo_rd_data),
@@ -613,25 +627,15 @@ module mu_epdif #(
         .rd_valid(lutwrfifo_rd_valid)
     );
 
-    wire wvfmlut_we;
-    wire [7:0] wvfmlut_wr;
+    wire wvfmlut_we = lutwrfifo_rd_valid;
+    wire [LWW-1:0] wvfmlut_wr = lutwrfifo_rd_data[LWW-1:0];
     reg [WVFM_ABITS-3:0] wvfmlut_waddr;
-
-    mu_widthadapt_4_to_1 #(.IW(32), .OW(8)) lutwr_widthadapt (
-        .clk(clk_pix),
-        .rst(rst_pix),
-        .wr_data(lutwrfifo_rd_data),
-        .wr_valid(lutwrfifo_rd_valid),
-        .wr_ready(lutwrfifo_rd_ready),
-        .rd_data(wvfmlut_wr),
-        .rd_valid(wvfmlut_we),
-        .rd_ready(1'b1)
-    );
+    assign lutwrfifo_rd_ready = 1'b1;
 
     wire lutwr_reset_req_clk_pix;
     reg lutwr_reset_ack_clk_pix;
-    mu_dsync rst_req_sync (clk_pix, lutwr_reset_req, lutwr_reset_req_clk_pix);
-    mu_dsync rst_ack_sync (clk, lutwr_reset_ack_clk_pix, lutwr_reset_ack);
+    mu_dsync rst_req_sync (clk, clk_pix, lutwr_reset_req, lutwr_reset_req_clk_pix);
+    mu_dsync rst_ack_sync (clk_pix, clk, lutwr_reset_ack_clk_pix, lutwr_reset_ack);
 
     always @(posedge clk) begin
         if (lutwr_reset_req_clk_pix) begin
@@ -650,37 +654,49 @@ module mu_epdif #(
         end
     end
 
-    wire [15:0] s1_dout;
+    wire [BW-1:0] s1_dout;
 
     genvar i;
     generate for (i = 0; i < 4; i = i + 1) begin
+        wire [LDW-1:0] douta;
+        wire [LDW-1:0] doutb;
         mu_epdif_wvfmlut #(
-            .AW(WVFM_ABITS)
+            .AW(WVFM_ABITS),
+            .DW(LDW)
         ) lut (
             .clk(clk_pix),
             .we(wvfmlut_we),
             .addr(wvfmlut_waddr),
             .din(wvfmlut_wr),
             .addra({wvfm_frame_cntr, fb1_val[(i*8)+:4], fb0_val[(i*8)+:4]}),
-            .douta(s1_dout[(i*4)+:2]),
+            .douta(douta),
             .addrb({wvfm_frame_cntr, fb1_val[(i*8+4)+:4], fb0_val[(i*8+4)+:4]}),
-            .doutb(s1_dout[(i*4+2)+:2])
+            .doutb(doutb)
         );
+        assign s1_dout[(i*2*PDW)+:PDW] = douta[PDW-1:0];
+        assign s1_dout[((i*2+1)*PDW)+:PDW] = doutb[PDW-1:0];
     end endgenerate
 
     // Signal output
     reg epd_gdclk_pre;
     always @(posedge clk_pix) begin
-        epd_gdoe <= (scan_in_vsync || scan_in_vbp || scan_in_vact);
-        epd_gdclk_pre <= (scan_in_hsync || scan_in_hbp || scan_in_hact);
-        epd_gdclk <= epd_gdclk_pre;
-        epd_gdsp <= !scan_in_vsync;
-        epd_sdle <= scan_in_hsync;
-        epd_sdoe <= (scan_in_vsync || scan_in_vbp || scan_in_vact);
-        epd_sdce0 <= !scan_in_act;
-        epd_sd <= s1_dout;
+        //epd_gdoe <= out_en && (scan_in_vsync || scan_in_vbp || scan_in_vact);
+        epd_gdoe <= out_en;
+        epd_gdclk_pre <= out_en && (scan_in_hsync || scan_in_hbp || scan_in_hact);
+        epd_gdclk <= out_en && epd_gdclk_pre;
+        epd_gdsp <= out_en && !scan_in_vsync;
+        epd_sdle <= out_en && scan_in_hsync;
+        //epd_sdle <= 1'b0;
+        //epd_sdoe <= out_en && (scan_in_vsync || scan_in_vbp || scan_in_vact);
+        epd_sdoe <= out_en;
+        //epd_sdce0 <= out_en && !scan_in_act;
+        epd_sdce0 <= 1'b0;
+        epd_sd <= {BW{revpol}} ^
+            (scan_in_drst ? {BW{1'b1}} :
+            scan_in_act ? (outdbg_en ? epdif_debug_clk_pix : s1_dout) :
+            'd0);
     end
-    assign epd_sdclk = clk_pix;
+    assign epd_sdclk = out_en && clk_pix;
 
 endmodule
 
