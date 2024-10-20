@@ -232,6 +232,9 @@ module mu_dcif #(
                 h_cnt <= 'd0;
                 dma_enable_clk_pix <= 1'b1;
             end
+            else if (!ctl_en) begin
+                state <= STATE_IDLE;
+            end
         end
         STATE_RUNNING: begin
             // Counter operation
