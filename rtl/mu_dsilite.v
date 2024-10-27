@@ -84,6 +84,7 @@ module mu_dsilite #(
     reg [31:0] dsilite_startaddr_l;
     reg [31:0] dsilite_endaddr_l;
     /* verilator lint_on UNUSEDSIGNAL */
+    wire running_apb_clk; // running flag
 
     // APB Access
     always @(posedge clk) begin
@@ -107,7 +108,7 @@ module mu_dsilite #(
     reg [31:0] reg_rd;
     always @(*) begin
         case (s_apb_paddr[15:0])
-        DSILITE_REG_PCTL: reg_rd = {12'd0, dsilite_pctl};
+        DSILITE_REG_PCTL: reg_rd = {running_apb_clk, 11'd0, dsilite_pctl};
         DSILITE_REG_DMACTL: reg_rd = {16'd0, dsilite_dmactl};
         DSILITE_REG_STARTADDR_L: reg_rd = dsilite_startaddr_l;
         DSILITE_REG_ENDADDR_L: reg_rd = dsilite_endaddr_l;
@@ -266,6 +267,9 @@ module mu_dsilite #(
     //wire scan_in_vfp = (scan_v_cnt >= (vsync + vbp + vact));
     /* verilator lint_on WIDTHEXPAND */
 
+    wire running = scan_state != SCAN_IDLE;
+    mu_dbsync #(20) running_flag_sync (clk_pix, clk, running, running_apb_clk);
+
     always @(posedge clk_pix) begin
         case (scan_state)
         SCAN_IDLE: begin
@@ -402,6 +406,7 @@ module mu_dsilite #(
                         // Line also ends
                         scan_h_cnt <= 'd0;
                         scan_v_cnt <= scan_v_cnt + 'd1;
+                        ctl_trigger <= 1'b0;
                     end
                 end
                 else if ((scan_v_cnt == VTOTAL) && VBLK_RETURN_TO_LP) begin
@@ -440,7 +445,8 @@ module mu_dsilite #(
             end
             else begin
                 // SPa
-                if ((scan_v_cnt == VTOTAL) && VBLK_RETURN_TO_LP) begin
+                if ((scan_v_cnt == VTOTAL) &&
+                        (VBLK_RETURN_TO_LP || !tgen_en)) begin
                     // Exit
                     scan_state <= SCAN_DAT_HS_EXIT;
                 end
@@ -498,9 +504,19 @@ module mu_dsilite #(
                 dsi_d_hsen <= 1'b0;
                 dsi_lp_dp <= 2'b11;
                 dsi_lp_dn <= 2'b11;
-                scan_state <= SCAN_DAT_LP_WAIT;
                 scan_h_cnt <= 'd0;
                 scan_v_cnt <= 'd0;
+                if (tgen_en) begin
+                    scan_state <= SCAN_DAT_LP_WAIT;
+                    ctl_trigger <= 1'b1;
+                end
+                else begin
+                    scan_state <= SCAN_IDLE;
+                    // TODO: Properly stop clock lane
+                    dsi_c_hsen <= 1'b0;
+                    dsi_lp_cp <= 1'b1;
+                    dsi_lp_cn <= 1'b1;
+                end
             end
         end
         default: begin
