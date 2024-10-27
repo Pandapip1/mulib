@@ -47,6 +47,7 @@ module mu_dcif #(
     localparam DCIF_REG_PCTL            = 16'h0;
     localparam DCIF_REG_DMACTL          = 16'h4;
     localparam DCIF_REG_FBSWAP          = 16'h8;
+    localparam DCIF_REG_STATUS          = 16'hC;
     localparam DCIF_REG_VBLK            = 16'h10;
     localparam DCIF_REG_VACT            = 16'h14;
     localparam DCIF_REG_HBLK            = 16'h18;
@@ -68,6 +69,8 @@ module mu_dcif #(
     reg [31:0] dcif_startaddr1_l;
     reg [31:0] dcif_endaddr1_l;
     /* verilator lint_on UNUSEDSIGNAL */
+
+    wire [1:0] state_apb_clk;
 
     // Signals for register update
     reg fbswap_allowed;
@@ -123,6 +126,7 @@ module mu_dcif #(
         DCIF_REG_PCTL: reg_rd = dcif_pctl;
         DCIF_REG_DMACTL: reg_rd = {16'd0, dcif_dmactl};
         DCIF_REG_FBSWAP: reg_rd = {31'd0, fbswap_requested};
+        DCIF_REG_STATUS: reg_rd = {30'd0, state_apb_clk};
         DCIF_REG_VBLK: reg_rd = {20'd0, dcif_vblk};
         DCIF_REG_VACT: reg_rd = {16'd0, dcif_vact};
         DCIF_REG_HBLK: reg_rd = {20'd0, dcif_hblk};
@@ -200,6 +204,8 @@ module mu_dcif #(
     localparam STATE_IDLE = 2'd0;
     localparam STATE_WAITVSYNC = 2'd1;
     localparam STATE_RUNNING = 2'd2;
+    
+    mu_dbsync #(2) state_sync (dvp_pclk, clk, state, state_apb_clk);
 
     reg dma_enable_clk_pix;
 
