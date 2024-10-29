@@ -26,7 +26,9 @@
 //
 module mu_dcif #(
     parameter AXI_AW = 32,
-    parameter AXI_DW = 64   // This module only works with 64-bit wide DW
+    parameter AXI_DW = 64,   // This module only works with 64-bit wide DW
+    parameter HCNTW = 16,
+    parameter VCNTW = 12
 ) (
     input  wire         clk,        // Clock
     input  wire         rst,
@@ -41,7 +43,8 @@ module mu_dcif #(
     input  wire         dvp_hsync,
     input  wire         dvp_vsync,
     input  wire         dvp_pclk,
-    input  wire         dvp_rst
+    input  wire         dvp_rst,
+    output wire [63:0]  debug
 );
 
     localparam DCIF_REG_PCTL            = 16'h0;
@@ -60,10 +63,10 @@ module mu_dcif #(
     /* verilator lint_off UNUSEDSIGNAL */
     reg [31:0] dcif_pctl;
     reg [15:0] dcif_dmactl;
-    reg [11:0] dcif_vblk;
-    reg [15:0] dcif_vact;
-    reg [11:0] dcif_hblk;
-    reg [15:0] dcif_hact;
+    reg [VCNTW-1:0] dcif_vblk;
+    reg [VCNTW-1:0] dcif_vact;
+    reg [HCNTW-1:0] dcif_hblk;
+    reg [HCNTW-1:0] dcif_hact;
     reg [31:0] dcif_startaddr0_l;
     reg [31:0] dcif_endaddr0_l;
     reg [31:0] dcif_startaddr1_l;
@@ -99,10 +102,10 @@ module mu_dcif #(
             DCIF_REG_PCTL: dcif_pctl <= s_apb_pwdata;
             DCIF_REG_DMACTL: dcif_dmactl <= s_apb_pwdata[15:0];
             DCIF_REG_FBSWAP: fbswap_requested <= s_apb_pwdata[0];
-            DCIF_REG_VBLK: dcif_vblk <= s_apb_pwdata[11:0];
-            DCIF_REG_VACT: dcif_vact <= s_apb_pwdata[15:0];
-            DCIF_REG_HBLK: dcif_hblk <= s_apb_pwdata[11:0];
-            DCIF_REG_HACT: dcif_hact <= s_apb_pwdata[15:0];
+            DCIF_REG_VBLK: dcif_vblk <= s_apb_pwdata[VCNTW-1:0];
+            DCIF_REG_VACT: dcif_vact <= s_apb_pwdata[VCNTW-1:0];
+            DCIF_REG_HBLK: dcif_hblk <= s_apb_pwdata[HCNTW-1:0];
+            DCIF_REG_HACT: dcif_hact <= s_apb_pwdata[HCNTW-1:0];
             DCIF_REG_STARTADDR0_L: dcif_startaddr0_l <= s_apb_pwdata;
             DCIF_REG_ENDADDR0_L: dcif_endaddr0_l <= s_apb_pwdata;
             DCIF_REG_STARTADDR1_L: dcif_startaddr1_l <= s_apb_pwdata;
@@ -127,10 +130,10 @@ module mu_dcif #(
         DCIF_REG_DMACTL: reg_rd = {16'd0, dcif_dmactl};
         DCIF_REG_FBSWAP: reg_rd = {31'd0, fbswap_requested};
         DCIF_REG_STATUS: reg_rd = {30'd0, state_apb_clk};
-        DCIF_REG_VBLK: reg_rd = {20'd0, dcif_vblk};
-        DCIF_REG_VACT: reg_rd = {16'd0, dcif_vact};
-        DCIF_REG_HBLK: reg_rd = {20'd0, dcif_hblk};
-        DCIF_REG_HACT: reg_rd = {16'd0, dcif_hact};
+        DCIF_REG_VBLK: reg_rd = {{(32-VCNTW){1'b0}}, dcif_vblk};
+        DCIF_REG_VACT: reg_rd = {{(32-VCNTW){1'b0}}, dcif_vact};
+        DCIF_REG_HBLK: reg_rd = {{(32-HCNTW){1'b0}}, dcif_hblk};
+        DCIF_REG_HACT: reg_rd = {{(32-HCNTW){1'b0}}, dcif_hact};
         DCIF_REG_STARTADDR0_L: reg_rd = dcif_startaddr0_l;
         DCIF_REG_ENDADDR0_L: reg_rd = dcif_endaddr0_l;
         DCIF_REG_STARTADDR1_L: reg_rd = dcif_startaddr1_l;
@@ -150,26 +153,26 @@ module mu_dcif #(
     // entering this block.
     /* verilator lint_off UNUSEDSIGNAL */
     wire [31:0] dcif_pctl_clk_pix;
-    wire [11:0] dcif_vblk_clk_pix_pre;
-    wire [15:0] dcif_vact_clk_pix_pre;
-    wire [11:0] dcif_hblk_clk_pix_pre;
-    wire [15:0] dcif_hact_clk_pix_pre;
+    wire [VCNTW-1:0] dcif_vblk_clk_pix_pre;
+    wire [VCNTW-1:0] dcif_vact_clk_pix_pre;
+    wire [HCNTW-1:0] dcif_hblk_clk_pix_pre;
+    wire [HCNTW-1:0] dcif_hact_clk_pix_pre;
     /* verilator lint_on UNUSEDSIGNAL */
     mu_dbsync #(32) pctl_sync (clk, dvp_pclk, dcif_pctl, dcif_pctl_clk_pix);
-    mu_dbsync #(12) vblk_sync (clk, dvp_pclk, dcif_vblk, dcif_vblk_clk_pix_pre);
-    mu_dbsync #(16) vact_sync (clk, dvp_pclk, dcif_vact, dcif_vact_clk_pix_pre);
-    mu_dbsync #(12) hblk_sync (clk, dvp_pclk, dcif_hblk, dcif_hblk_clk_pix_pre);
-    mu_dbsync #(16) hact_sync (clk, dvp_pclk, dcif_hact, dcif_hact_clk_pix_pre);
+    mu_dbsync #(VCNTW) vblk_sync (clk, dvp_pclk, dcif_vblk, dcif_vblk_clk_pix_pre);
+    mu_dbsync #(VCNTW) vact_sync (clk, dvp_pclk, dcif_vact, dcif_vact_clk_pix_pre);
+    mu_dbsync #(HCNTW) hblk_sync (clk, dvp_pclk, dcif_hblk, dcif_hblk_clk_pix_pre);
+    mu_dbsync #(HCNTW) hact_sync (clk, dvp_pclk, dcif_hact, dcif_hact_clk_pix_pre);
 
-    reg [11:0] dcif_vblk_clk_pix;
-    reg [15:0] dcif_vact_clk_pix;
-    reg [11:0] dcif_hblk_clk_pix;
-    reg [15:0] dcif_hact_clk_pix;
+    reg [VCNTW-1:0] dcif_vblk_clk_pix;
+    reg [VCNTW-1:0] dcif_vact_clk_pix;
+    reg [HCNTW-1:0] dcif_hblk_clk_pix;
+    reg [HCNTW-1:0] dcif_hact_clk_pix;
 
     /* verilator lint_off WIDTHTRUNC */
     /* verilator lint_off WIDTHEXPAND */
-    wire [12:0] htotal_clk_pix = dcif_hblk_clk_pix + dcif_hact_clk_pix;
-    wire [12:0] vtotal_clk_pix = dcif_vblk_clk_pix + dcif_vact_clk_pix;
+    wire [HCNTW-1:0] htotal_clk_pix = dcif_hblk_clk_pix + dcif_hact_clk_pix;
+    wire [VCNTW-1:0] vtotal_clk_pix = dcif_vblk_clk_pix + dcif_vact_clk_pix;
     /* verilator lint_on WIDTHTRUNC */
     /* verilator lint_on WIDTHEXPAND */
 
@@ -178,6 +181,11 @@ module mu_dcif #(
     wire ctl_use_hsync = dcif_pctl_clk_pix[2];
     wire ctl_vsync_pol = dcif_pctl_clk_pix[16];
     wire ctl_hsync_pol = dcif_pctl_clk_pix[17];
+    wire ctl_mask_even_pix_pre = dcif_pctl_clk_pix[18]; // Mask out even pixels
+    wire ctl_mask_odd_pix_pre = dcif_pctl_clk_pix[19]; // Mask out odd pixels
+
+    reg ctl_mask_even_pix;
+    reg ctl_mask_odd_pix;
 
     // Flop in external signals
     reg hsync;
@@ -197,8 +205,8 @@ module mu_dcif #(
         last_vsync <= vsync;
     end
 
-    reg [12:0] v_cnt;
-    reg [12:0] h_cnt;
+    reg [VCNTW-1:0] v_cnt;
+    reg [HCNTW-1:0] h_cnt;
 
     reg [1:0] state;
     localparam STATE_IDLE = 2'd0;
@@ -229,6 +237,8 @@ module mu_dcif #(
                 dcif_vact_clk_pix <= dcif_vact_clk_pix_pre;
                 dcif_hblk_clk_pix <= dcif_hblk_clk_pix_pre;
                 dcif_hact_clk_pix <= dcif_hact_clk_pix_pre;
+                ctl_mask_even_pix <= ctl_mask_even_pix_pre;
+                ctl_mask_odd_pix <= ctl_mask_odd_pix_pre;
             end
         end
         STATE_WAITVSYNC: begin
@@ -245,7 +255,7 @@ module mu_dcif #(
         STATE_RUNNING: begin
             // Counter operation
             h_cnt <= h_cnt + 'd1;
-            if (((h_cnt == htotal_clk_pix - 'd1) && !ctl_use_hsync )
+            if (((h_cnt == htotal_clk_pix - 'd1) && !ctl_use_hsync)
                     || (!last_hsync && hsync && ctl_use_hsync)) begin
                 h_cnt <= 'd0;
                 v_cnt <= v_cnt + 'd1;
@@ -256,7 +266,8 @@ module mu_dcif #(
                 end
             end
             if (in_vact && in_hact) begin
-                pixin_valid <= 1'b1;
+                pixin_valid <= (h_cnt[0] && !ctl_mask_odd_pix) ||
+                    (!h_cnt[0] && !ctl_mask_even_pix);
                 pixin_data <= din;
             end
             else begin
@@ -278,7 +289,8 @@ module mu_dcif #(
     wire pixin64_valid;
     mu_widthadapt_1_to_4 #(
         .IW(16),
-        .OW(64)
+        .OW(64),
+        .ORDER(1)
     ) pix_width_adapt (
         .clk(dvp_pclk),
         .rst(dvp_rst),
@@ -357,6 +369,17 @@ module mu_dcif #(
             fbswap_allowed <= 1'b0;
         end
     end
+
+    assign debug[11:0] = h_cnt[11:0];
+    assign debug[23:12] = v_cnt[11:0];
+    assign debug[25:24] = state;
+    assign debug[26] = dma_enable;
+    assign debug[27] = dma_trigger;
+    assign debug[28] = dma_busy;
+    assign debug[29] = fbswap_allowed;
+    assign debug[30] = fbswap_requested;
+    assign debug[31] = fbswap_done;
+    assign debug[63:32] = dcif_endaddr0_l;
 
 endmodule
 

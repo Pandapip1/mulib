@@ -24,7 +24,8 @@
 //
 module mu_widthadapt_1_to_4 #(
     parameter IW = 16,
-    parameter OW = IW * 4
+    parameter OW = IW * 4,
+    parameter ORDER = 0
 ) (
     input  wire             clk,
     input  wire             rst,
@@ -78,7 +79,8 @@ module mu_widthadapt_1_to_4 #(
     // RX data if fifo is empty
     assign wr_ready = !fifo_full || (fifo_full && rd_ready);
     assign rd_valid = fifo_full;
-    assign rd_data = fifo;
+    assign rd_data = (ORDER == 0) ? fifo :
+        {fifo[0+:IW], fifo[IW+:IW], fifo[IW*2+:IW], fifo[IW*3+:IW]};
 
 endmodule
 
