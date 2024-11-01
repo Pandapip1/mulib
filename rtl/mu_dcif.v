@@ -273,7 +273,9 @@ module mu_dcif #(
             else begin
                 pixin_valid <= 1'b0;
             end
-
+        end
+        default: begin
+            // Invalid state
         end
         endcase
 

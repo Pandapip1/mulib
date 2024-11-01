@@ -268,7 +268,7 @@ module mu_dsilite #(
     /* verilator lint_on WIDTHEXPAND */
 
     wire running = scan_state != SCAN_IDLE;
-    mu_dbsync #(20) running_flag_sync (clk_pix, clk, running, running_apb_clk);
+    mu_dbsync #(1) running_flag_sync (clk_pix, clk, running, running_apb_clk);
 
     always @(posedge clk_pix) begin
         case (scan_state)
