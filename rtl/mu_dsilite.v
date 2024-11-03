@@ -73,27 +73,54 @@ module mu_dsilite #(
     localparam VTOTAL = VBP + VFP + VACT;
     /* verilator lint_on WIDTHEXPAND */
 
-    localparam DSILITE_REG_PCTL        = 16'h0;
-    localparam DSILITE_REG_DMACTL      = 16'h4;
-    localparam DSILITE_REG_STARTADDR_L = 16'h20;
-    localparam DSILITE_REG_ENDADDR_L   = 16'h28;
+    localparam DSILITE_REG_PCTL         = 16'h0;
+    localparam DSILITE_REG_DMACTL       = 16'h4;
+    localparam DSILITE_REG_FBSWAP       = 16'h8;
+    localparam DSILITE_REG_STARTADDR0_L = 16'h20;
+    localparam DSILITE_REG_ENDADDR0_L   = 16'h28;
+    localparam DSILITE_REG_STARTADDR1_L = 16'h30;
+    localparam DSILITE_REG_ENDADDR1_L   = 16'h38;
 
     /* verilator lint_off UNUSEDSIGNAL */
     reg [19:0] dsilite_pctl;
     reg [15:0] dsilite_dmactl;
-    reg [31:0] dsilite_startaddr_l;
-    reg [31:0] dsilite_endaddr_l;
+    reg [31:0] dsilite_startaddr0_l;
+    reg [31:0] dsilite_endaddr0_l;
+    reg [31:0] dsilite_startaddr1_l;
+    reg [31:0] dsilite_endaddr1_l;
     /* verilator lint_on UNUSEDSIGNAL */
     wire running_apb_clk; // running flag
 
+    // Signals for register update
+    reg fbswap_allowed;
+    reg fbswap_done;
+    reg fbswap_requested;
+
     // APB Access
     always @(posedge clk) begin
+        // Update registers
+        if (fbswap_allowed && fbswap_requested && !fbswap_done) begin
+            // Clear flag and swap framebuffer registers
+            fbswap_requested <= 1'b0;
+            fbswap_done <= 1'b1;
+            dsilite_startaddr1_l <= dsilite_startaddr0_l;
+            dsilite_endaddr1_l <= dsilite_endaddr0_l;
+            dsilite_startaddr0_l <= dsilite_startaddr1_l;
+            dsilite_endaddr0_l <= dsilite_endaddr1_l;
+        end
+
+        if (!fbswap_allowed)
+            fbswap_done <= 1'b0;
+
         if (s_apb_penable && s_apb_pwrite && s_apb_psel) begin
             case (s_apb_paddr[15:0])
             DSILITE_REG_PCTL: dsilite_pctl <= s_apb_pwdata[19:0];
             DSILITE_REG_DMACTL: dsilite_dmactl <= s_apb_pwdata[15:0];
-            DSILITE_REG_STARTADDR_L: dsilite_startaddr_l <= s_apb_pwdata;
-            DSILITE_REG_ENDADDR_L: dsilite_endaddr_l <= s_apb_pwdata;
+            DSILITE_REG_FBSWAP: fbswap_requested <= s_apb_pwdata[0];
+            DSILITE_REG_STARTADDR0_L: dsilite_startaddr0_l <= s_apb_pwdata;
+            DSILITE_REG_ENDADDR0_L: dsilite_endaddr0_l <= s_apb_pwdata;
+            DSILITE_REG_STARTADDR1_L: dsilite_startaddr1_l <= s_apb_pwdata;
+            DSILITE_REG_ENDADDR1_L: dsilite_endaddr1_l <= s_apb_pwdata;
             default: ; // nothing
             endcase
         end
@@ -101,6 +128,8 @@ module mu_dsilite #(
         if (rst) begin
             dsilite_pctl <= 20'd0;
             dsilite_dmactl <= 16'd0;
+            fbswap_requested <= 1'b0;
+            fbswap_done <= 1'b0;
         end
     end
 
@@ -110,8 +139,11 @@ module mu_dsilite #(
         case (s_apb_paddr[15:0])
         DSILITE_REG_PCTL: reg_rd = {running_apb_clk, 11'd0, dsilite_pctl};
         DSILITE_REG_DMACTL: reg_rd = {16'd0, dsilite_dmactl};
-        DSILITE_REG_STARTADDR_L: reg_rd = dsilite_startaddr_l;
-        DSILITE_REG_ENDADDR_L: reg_rd = dsilite_endaddr_l;
+        DSILITE_REG_FBSWAP: reg_rd = {31'd0, fbswap_requested};
+        DSILITE_REG_STARTADDR0_L: reg_rd = dsilite_startaddr0_l;
+        DSILITE_REG_ENDADDR0_L: reg_rd = dsilite_endaddr0_l;
+        DSILITE_REG_STARTADDR1_L: reg_rd = dsilite_startaddr1_l;
+        DSILITE_REG_ENDADDR1_L: reg_rd = dsilite_endaddr1_l;
         default: reg_rd = 32'hdeadbeef;
         endcase
     end
@@ -138,9 +170,6 @@ module mu_dsilite #(
     wire [AXI_DW-1:0] dmard_dout;
     wire dmard_valid;
     wire dmard_ready;
-    // DMA Control
-    wire [AXI_AW-1:0] ctl_startaddr = dsilite_startaddr_l[AXI_AW-1:0];
-    wire [AXI_AW-1:0] ctl_endaddr = dsilite_endaddr_l[AXI_AW-1:0];
 
     reg ctl_trigger; // internal DMA trigger
     /* verilator lint_off UNUSEDSIGNAL */
@@ -161,8 +190,8 @@ module mu_dsilite #(
         .rd_valid(dmard_valid),
         .rd_ready(dmard_ready),
         // Control
-        .ctl_startaddr(ctl_startaddr),
-        .ctl_endaddr(ctl_endaddr),
+        .ctl_startaddr(dsilite_startaddr0_l),
+        .ctl_endaddr(dsilite_endaddr0_l),
         .ctl_burstlen(ctl_burstlen),
         .ctl_maxinflight(ctl_maxinflight),
         .ctl_trigger(ctl_trigger_apb_clk),
@@ -278,6 +307,7 @@ module mu_dsilite #(
                     // Clock lane already in HS,
                     scan_state <= SCAN_DAT_LP_WAIT;
                     ctl_trigger <= 1'b1;
+                    fbswap_allowed <= 1'b0;
                 end
                 else begin
                     // Bring clock lane into HS first
@@ -311,6 +341,7 @@ module mu_dsilite #(
                     dsi_lp_dn <= 2'b11;
                     scan_state <= SCAN_DAT_HS_01;
                     ctl_trigger <= 1'b1;
+                    fbswap_allowed <= 1'b0;
                 end
             end
         end
@@ -427,6 +458,11 @@ module mu_dsilite #(
                     dsi_par2buf <= {3'd0, BLKL_CYC[11:7]};
                     if ((scan_v_cnt == VTOTAL - 'd1) && !VBLK_RETURN_TO_LP)
                         scan_v_cnt <= 'd0;
+                    if (!ctl_busy) begin
+                        // DMA finished, and is in blanking, allow framebuffer
+                        // swapping to happen
+                        fbswap_allowed <= 1'b1;
+                    end
                 end
             end
             scan_state <= SCAN_DAT_HS_PKT2;
@@ -509,6 +545,7 @@ module mu_dsilite #(
                 if (tgen_en) begin
                     scan_state <= SCAN_DAT_LP_WAIT;
                     ctl_trigger <= 1'b1;
+                    fbswap_allowed <= 1'b0;
                 end
                 else begin
                     scan_state <= SCAN_IDLE;
