@@ -92,9 +92,12 @@ module mu_dsilite #(
     wire running_apb_clk; // running flag
 
     // Signals for register update
-    reg fbswap_allowed;
+    wire fbswap_allowed;
+    reg fbswap_allowed_pixclk;
     reg fbswap_done;
     reg fbswap_requested;
+
+    mu_dbsync #(1) fbswap_sync (clk_pix, clk, fbswap_allowed_pixclk, fbswap_allowed);
 
     // APB Access
     always @(posedge clk) begin
@@ -307,7 +310,7 @@ module mu_dsilite #(
                     // Clock lane already in HS,
                     scan_state <= SCAN_DAT_LP_WAIT;
                     ctl_trigger <= 1'b1;
-                    fbswap_allowed <= 1'b0;
+                    fbswap_allowed_pixclk <= 1'b0;
                 end
                 else begin
                     // Bring clock lane into HS first
@@ -341,7 +344,7 @@ module mu_dsilite #(
                     dsi_lp_dn <= 2'b11;
                     scan_state <= SCAN_DAT_HS_01;
                     ctl_trigger <= 1'b1;
-                    fbswap_allowed <= 1'b0;
+                    fbswap_allowed_pixclk <= 1'b0;
                 end
             end
         end
@@ -461,7 +464,7 @@ module mu_dsilite #(
                     if (!ctl_busy) begin
                         // DMA finished, and is in blanking, allow framebuffer
                         // swapping to happen
-                        fbswap_allowed <= 1'b1;
+                        fbswap_allowed_pixclk <= 1'b1;
                     end
                 end
             end
@@ -545,7 +548,7 @@ module mu_dsilite #(
                 if (tgen_en) begin
                     scan_state <= SCAN_DAT_LP_WAIT;
                     ctl_trigger <= 1'b1;
-                    fbswap_allowed <= 1'b0;
+                    fbswap_allowed_pixclk <= 1'b0;
                 end
                 else begin
                     scan_state <= SCAN_IDLE;
