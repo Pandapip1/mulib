@@ -26,7 +26,9 @@
 
 module mu_ram_2rw #(
     parameter AW = 12,
-    parameter DW = 8
+    parameter DW = 8,
+    parameter INITIALIZE = 0,
+    parameter INIT_FILE = ""
 ) (
     input wire clka,
     input wire wea,
@@ -56,5 +58,13 @@ module mu_ram_2rw #(
         else
             doutb <= mem[addrb];
     end
+
+    generate
+        if (INITIALIZE == 1) begin: gen_bram_init
+            initial begin
+                $readmemh(INIT_FILE, mem);
+            end
+        end
+    endgenerate
 
 endmodule
