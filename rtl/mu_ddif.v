@@ -252,7 +252,7 @@ module mu_ddif #(
             fbswap_allowed_pixclk <= scan_in_fbswap_allowed_range;
             if (scan_h_cnt == htotal - 1) begin
                 if (scan_v_cnt == vtotal - 1) begin
-                    if (tgen_use_ext_vsync) begin
+                    if (tgen_use_ext_vsync || !tgen_en) begin
                         scan_state <= SCAN_IDLE;
                     end
                     else begin
