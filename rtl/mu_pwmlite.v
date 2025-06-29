@@ -86,6 +86,9 @@ module mu_pwmlite #(
                     pwm_out[i] <= (pwm_cntr < pwm_cmp);
                 end
             end
+            else begin
+                pwm_out[i] <= 1'b0;
+            end
 
             if (rst) begin
                 psc_cntr <= 'd0;
