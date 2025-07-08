@@ -24,14 +24,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 //
-module mu_epdif_lvds (
+module mu_epdif_lvds #(
+    parameter [11:0] CH_INVERT = 12'd0
+) (
     input  wire         clk,
     input  wire         rst,
     output wire         locked,
     output wire         clk_pix,
     output wire         rst_pix,
     input  wire         lvds_en,
-    input  wire         epdif_sdclk,
     input  wire [23:0]  epdif_sd,
     output wire         epd_sdclk_p,
     output wire         epd_sdclk_n,
@@ -135,6 +136,21 @@ module mu_epdif_lvds (
         .I(fwd_clk),
         .T(!lvds_en)
     );
+    // ODDR oddr_clkp (
+    //     .Q(epd_sdclk_p),
+    //     .D1(1'b1),
+    //     .D2(1'b0),
+    //     .CE(1'b1),
+    //     .C(fwd_clk)
+    // );
+
+    // ODDR oddr_clkn (
+    //     .Q(epd_sdclk_n),
+    //     .D1(1'b0),
+    //     .D2(1'b1),
+    //     .CE(1'b1),
+    //     .C(fwd_clk)
+    // );
 
     genvar i;
     generate for (i = 0; i < 12; i = i + 1) begin
@@ -146,8 +162,8 @@ module mu_epdif_lvds (
             .Q(dat_q),
             .C(clk_pix),
             .CE(1'b1),
-            .D1(epdif_sd[i]),
-            .D2(epdif_sd[i+12]),
+            .D1(epdif_sd[i] ^ CH_INVERT[i]),
+            .D2(epdif_sd[i+12] ^ CH_INVERT[i]),
             .R(1'b0),
             .S(1'b0)
         );
@@ -158,6 +174,32 @@ module mu_epdif_lvds (
             .I(dat_q),
             .T(!lvds_en)
         );
+
+        // ODDR #(
+        //     .DDR_CLK_EDGE("SAME_EDGE")
+        // ) oddr_dat_p (
+        //     .Q(epd_sd_p[i]),
+        //     .C(clk_pix),
+        //     .CE(1'b1),
+        //     .D1(epdif_sd[i] ^ CH_INVERT[i]),
+        //     .D2(epdif_sd[i+12] ^ CH_INVERT[i]),
+        //     .R(1'b0),
+        //     .S(1'b0)
+        // );
+
+        // ODDR #(
+        //     .DDR_CLK_EDGE("SAME_EDGE")
+        // ) oddr_dat_n (
+        //     .Q(epd_sd_n[i]),
+        //     .C(clk_pix),
+        //     .CE(1'b1),
+        //     .D1(!(epdif_sd[i] ^ CH_INVERT[i])),
+        //     .D2(!(epdif_sd[i+12] ^ CH_INVERT[i])),
+        //     .R(1'b0),
+        //     .S(1'b0)
+        // );
+
+
     end endgenerate
 
 endmodule
