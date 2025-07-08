@@ -60,14 +60,21 @@ module mu_epdif_wvfmlut #(
         .doutb(bram_doutb)
     );
 
+    reg [1:0] bsela;
+    reg [1:0] bselb;
+    always @(posedge clk) begin
+        bsela <= addra[1:0];
+        bselb <= addrb[1:0];
+    end
+
     integer i;
     always @(*) begin
         douta = 'bx;
         doutb = 'bx;
         for (i = 0; i < 4; i = i + 1) begin
-            if (addra[1:0] == i)
+            if (bsela == i)
                 douta = bram_douta[i*DW+:DW];
-            if (addrb[1:0] == i)
+            if (bselb == i)
                 doutb = bram_doutb[i*DW+:DW];
         end
     end
