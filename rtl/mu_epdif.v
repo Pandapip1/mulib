@@ -594,6 +594,9 @@ module mu_epdif #(
 
     wire scan_in_act = scan_in_vact && scan_in_hact;
 
+    wire scan_in_sdce = ((scan_state != SCAN_IDLE) ? (
+        (scan_h_cnt == (hfp + hsync + hbp)) && scan_drst_vact) : 1'b0);
+
     // Processing pipeline: 1 stage
     // Stage 1: FIFO readout -> Waveform lookup
     localparam PIPELINE_DELAY = 1;
@@ -722,14 +725,14 @@ module mu_epdif #(
         //epd_sdle <= 1'b0;
         //epd_sdoe <= out_en && (scan_in_vsync || scan_in_vbp || scan_in_vact);
         epd_sdoe <= out_en;
-        //epd_sdce0 <= out_en && !scan_in_act;
-        epd_sdce0 <= out_en;
+        epd_sdce0 <= out_en && !scan_in_sdce;
+        //epd_sdce0 <= out_en;
         epd_sd <= {BW{revpol}} ^
             (scan_in_drst ? {12'd1, 12'd1} :
             scan_in_act ? (outdbg_en ? epdif_debug_clk_pix : s1_dout) :
             'd0);
     end
-    assign epd_sdclk = out_en && clk_pix;
+    assign epd_sdclk = out_en && ~clk_pix;
 
     assign debug_clk = clk_pix;
     assign debug_dat[41:18] = epd_sd;
