@@ -183,6 +183,8 @@ module mu_dsilite #(
 
     wire ctl_trigger_apb_clk;
     mu_dsync trigger_sync (clk_pix, clk, ctl_trigger, ctl_trigger_apb_clk);
+    wire ctl_busy_pix_clk;
+    mu_dsync busy_sync (clk, clk_pix, ctl_busy, ctl_busy_pix_clk);
 
     mu_axirddma mu_axirddma (
         .clk(clk),
@@ -461,7 +463,7 @@ module mu_dsilite #(
                     dsi_par2buf <= {3'd0, BLKL_CYC[11:7]};
                     if ((scan_v_cnt == VTOTAL - 'd1) && !VBLK_RETURN_TO_LP)
                         scan_v_cnt <= 'd0;
-                    if (!ctl_busy) begin
+                    if (!ctl_busy_pix_clk) begin
                         // DMA finished, and is in blanking, allow framebuffer
                         // swapping to happen
                         fbswap_allowed_pixclk <= 1'b1;
