@@ -258,3 +258,4 @@ module mu_dphy_7series #(
     end endgenerate
 
 endmodule
+`default_nettype wire

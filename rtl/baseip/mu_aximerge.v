@@ -173,3 +173,4 @@ module mu_aximerge #(
     assign swr_axi_rvalid = 1'b0;
 
 endmodule
+`default_nettype wire

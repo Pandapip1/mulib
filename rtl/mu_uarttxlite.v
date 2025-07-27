@@ -73,3 +73,4 @@ module mu_uarttxlite #(
     assign txd = shift_reg[0];
 
 endmodule
+`default_nettype wire

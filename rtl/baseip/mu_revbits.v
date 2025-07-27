@@ -37,3 +37,4 @@ module mu_revbits #(
     endgenerate
 
 endmodule
+`default_nettype wire

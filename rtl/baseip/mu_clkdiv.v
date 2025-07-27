@@ -47,3 +47,4 @@ module mu_clkdiv #(
     end
 
 endmodule
+`default_nettype wire

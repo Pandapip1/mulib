@@ -99,5 +99,5 @@ module mu_pwmlite #(
 
     end endgenerate
 
-
 endmodule
+`default_nettype wire

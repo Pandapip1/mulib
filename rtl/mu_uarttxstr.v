@@ -62,3 +62,4 @@ module mu_uarttxstr #(
     );
 
 endmodule
+`default_nettype wire

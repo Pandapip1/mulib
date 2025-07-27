@@ -68,3 +68,4 @@ module mu_ram_2rw #(
     endgenerate
 
 endmodule
+`default_nettype wire

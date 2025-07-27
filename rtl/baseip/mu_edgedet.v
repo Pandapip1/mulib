@@ -36,3 +36,4 @@ module mu_edgedet (
     assign det = !signal_last && signal;
 
 endmodule
+`default_nettype wire

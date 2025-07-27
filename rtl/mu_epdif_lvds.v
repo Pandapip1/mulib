@@ -203,3 +203,4 @@ module mu_epdif_lvds #(
     end endgenerate
 
 endmodule
+`default_nettype wire
