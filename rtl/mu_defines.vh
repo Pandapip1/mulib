@@ -55,6 +55,24 @@
     .m_apb_pready(``prefix``pready),\
     .m_apb_prdata(``prefix``prdata)
 
+`define APB_CONN(prefix_left, prefix_right) \
+    .``prefix_left``pwrite(``prefix_right``pwrite), \
+    .``prefix_left``pwdata(``prefix_right``pwdata), \
+    .``prefix_left``paddr(``prefix_right``paddr), \
+    .``prefix_left``penable(``prefix_right``penable), \
+    .``prefix_left``psel(``prefix_right``psel), \
+    .``prefix_left``pready(``prefix_right``pready), \
+    .``prefix_left``prdata(``prefix_right``prdata)
+
+`define APB_WIRES(prefix, aw, dw) \
+    wire [aw-1:0]   ``prefix``paddr;\
+    wire [dw-1:0]   ``prefix``pwdata;\
+    wire            ``prefix``pwrite;\
+    wire            ``prefix``psel;\
+    wire            ``prefix``penable;\
+    wire [dw-1:0]   ``prefix``prdata;\
+    wire            ``prefix``pready
+
 `define AXI_SLAVE_IF(aw, dw, idw) \
     input  wire [idw-1:0]           s_axi_awid,\
     input  wire [aw-1:0]            s_axi_awaddr,\
