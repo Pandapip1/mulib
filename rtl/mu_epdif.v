@@ -74,6 +74,7 @@ module mu_epdif #(
     localparam EPDIF_REG_VACT           = 16'h14;
     localparam EPDIF_REG_HPORCH         = 16'h18;
     localparam EPDIF_REG_HACT           = 16'h1C;
+    localparam EPDIF_REG_HGATE          = 16'h50;
     localparam EPDIF_REG_STARTADDR0_L   = 16'h20;
     localparam EPDIF_REG_STARTADDR0_H   = 16'h24;
     localparam EPDIF_REG_ENDADDR0_L     = 16'h28;
@@ -99,6 +100,7 @@ module mu_epdif #(
     reg [11:0] epdif_vact;
     reg [23:0] epdif_hporch;
     reg [11:0] epdif_hact;
+    reg [31:0] epdif_hgate;
     reg [31:0] epdif_startaddr0_l;
     reg [31:0] epdif_startaddr0_h;
     reg [31:0] epdif_endaddr0_l;
@@ -139,6 +141,7 @@ module mu_epdif #(
             EPDIF_REG_VACT: epdif_vact <= s_apb_pwdata[11:0];
             EPDIF_REG_HPORCH: epdif_hporch <= s_apb_pwdata[23:0];
             EPDIF_REG_HACT: epdif_hact <= s_apb_pwdata[11:0];
+            EPDIF_REG_HGATE: epdif_hgate <= s_apb_pwdata[31:0];
             EPDIF_REG_STARTADDR0_L: epdif_startaddr0_l <= s_apb_pwdata;
             EPDIF_REG_STARTADDR0_H: epdif_startaddr0_h <= s_apb_pwdata;
             EPDIF_REG_ENDADDR0_L: epdif_endaddr0_l <= s_apb_pwdata;
@@ -212,6 +215,7 @@ module mu_epdif #(
     wire [11:0] epdif_vact_clk_pix;
     wire [23:0] epdif_hporch_clk_pix;
     wire [11:0] epdif_hact_clk_pix;
+    wire [31:0] epdif_hgate_clk_pix;
     /* verilator lint_on UNUSEDSIGNAL */
     mu_dbsync #(32) dcctl_sync (clk, clk_pix, epdif_dcctl, epdif_dcctl_clk_pix);
     mu_dbsync #(16) epdctl_sync (clk, clk_pix, epdif_epdctl, epdif_epdctl_clk_pix);
@@ -220,11 +224,13 @@ module mu_epdif #(
     mu_dbsync #(12) vact_sync (clk, clk_pix, epdif_vact, epdif_vact_clk_pix);
     mu_dbsync #(24) hporch_sync (clk, clk_pix, epdif_hporch, epdif_hporch_clk_pix);
     mu_dbsync #(12) hact_sync (clk, clk_pix, epdif_hact, epdif_hact_clk_pix);
+    mu_dbsync #(32) hgate_sync (clk, clk_pix, epdif_hgate, epdif_hgate_clk_pix);
 
     wire tgen_en = epdif_dcctl_clk_pix[0];
     wire [WVFM_FBITS-1:0] wvfm_length = epdif_epdctl_clk_pix[WVFM_FBITS-1:0];
     wire [2:0] pmv_val1 = epdif_dcctl_clk_pix[23:21];
     wire [2:0] pmv_val2 = epdif_dcctl_clk_pix[20:18];
+    wire ddr_mode = epdif_dcctl_clk_pix[12];
     wire ext_mode = epdif_dcctl_clk_pix[11];
     wire out_en = epdif_dcctl_clk_pix[10];
     wire outdbg_en = epdif_dcctl_clk_pix[8];
@@ -241,6 +247,8 @@ module mu_epdif #(
     wire [7:0] hsync = epdif_hporch_clk_pix[15:8];
     wire [7:0] hbp = epdif_hporch_clk_pix[23:16];
     wire [11:0] hact = epdif_hact_clk_pix[11:0];
+    wire [15:0] gdcksta = epdif_hgate_clk_pix[15:0];
+    wire [15:0] lgonl = epdif_hgate_clk_pix[31:16];
 
     // DMA Control
     wire [AXI_AW-1:0] ctl_startaddr0;
@@ -504,6 +512,8 @@ module mu_epdif #(
 
     reg [WVFM_FBITS-1:0] wvfm_frame_cntr;
 
+    reg epd_sdclk_ddr;
+
     always @(posedge clk_pix) begin
         case (scan_state)
         SCAN_IDLE: begin
@@ -514,8 +524,10 @@ module mu_epdif #(
             end
             scan_h_cnt <= 0;
             scan_v_cnt <= 0;
+            epd_sdclk_ddr <= 1'b0;
         end
         SCAN_RUNNING: begin
+            epd_sdclk_ddr <= ~epd_sdclk_ddr;
             ctl_trigger <= 1'b0;
             if (scan_h_cnt == htotal - 1) begin
                 if (scan_v_cnt == vtotal - 1) begin
@@ -555,6 +567,7 @@ module mu_epdif #(
             scan_state <= SCAN_IDLE;
             scan_h_cnt <= 0;
             scan_v_cnt <= 0;
+            epd_sdclk_ddr <= 1'b0;
         end
     end
 
@@ -592,13 +605,15 @@ module mu_epdif #(
         (scan_h_cnt >= (hfp + hsync + hbp))) : 1'b0;
 
     wire scan_ckv_active = (scan_state != SCAN_IDLE) ? (
-        (scan_h_cnt >= (hfp + hsync + 'd4))) : 1'b0;
+        (scan_h_cnt >= (hfp + hsync + gdcksta)) &&
+        (scan_h_cnt < (hfp + hsync + gdcksta + lgonl))) : 1'b0;
     /* verilator lint_on width */
 
     wire scan_in_act = scan_in_vact && scan_in_hact;
 
     wire scan_in_sdce = ((scan_state != SCAN_IDLE) ? (
-        (scan_h_cnt == (hfp + hsync + hbp)) && scan_drst_vact) : 1'b0);
+        ((scan_h_cnt == (hfp + hsync + hbp)) ||
+        ((scan_h_cnt == (hfp + hsync + hbp - 1)) && ddr_mode)) && scan_drst_vact) : 1'b0);
 
     // Processing pipeline: 1 stage
     // Stage 1: FIFO readout -> Waveform lookup
@@ -741,7 +756,8 @@ module mu_epdif #(
             scan_in_act ? (outdbg_en ? epdif_debug_clk_pix : s1_dout) :
             'd0);
     end
-    assign epd_sdclk = out_en && ~clk_pix;
+
+    assign epd_sdclk = out_en && (ddr_mode ? epd_sdclk_ddr : ~clk_pix);
 
     assign debug_clk = clk_pix;
     assign debug_dat[17:0] = 'd0;
