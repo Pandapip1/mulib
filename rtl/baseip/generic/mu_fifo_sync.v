@@ -32,8 +32,6 @@ module mu_fifo_sync #(
     input  wire [DW-1:0]    wr_data,
     input  wire             wr_valid,
     output wire             wr_ready,
-    output wire             wr_almost_full,
-    output wire             wr_full,
     output wire [DW-1:0]    rd_data,
     output wire             rd_valid,
     input  wire             rd_ready
@@ -74,8 +72,6 @@ module mu_fifo_sync #(
     assign rd_valid = !fifo_empty;
     assign rd_data = fifo[rd_ptr];
     assign wr_ready = !fifo_almost_full;
-    assign wr_almost_full = fifo_almost_full;
-    assign wr_full = fifo_full;
 
 endmodule
 
