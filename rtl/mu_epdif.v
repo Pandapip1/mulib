@@ -28,8 +28,9 @@ module mu_epdif #(
     parameter AXI_AW = 32,
     parameter AXI_DW = 64,  // This module only works with 64-bit wide AXI
     parameter WVFM_MAX_FRAMES = 128, // Max frame count in non-extended mode
-    parameter MV_EN = 1, // Enable multi-voltage panel support
-    parameter BW = MV_EN ? 24 : 16 // EPD data bus width
+    parameter MV_EN = 0, // Enable true multi-voltage panel support
+    parameter PMV_EN = 1, // Enable pseudo multi-voltage panel support
+    parameter BW = (MV_EN || PMV_EN) ? 24 : 16 // EPD data bus width
 ) (
     input  wire         clk,        // Clock
     input  wire         clk_pix,    // Pixel clock
@@ -222,6 +223,8 @@ module mu_epdif #(
 
     wire tgen_en = epdif_dcctl_clk_pix[0];
     wire [WVFM_FBITS-1:0] wvfm_length = epdif_epdctl_clk_pix[WVFM_FBITS-1:0];
+    wire [2:0] pmv_val1 = epdif_dcctl_clk_pix[23:21];
+    wire [2:0] pmv_val2 = epdif_dcctl_clk_pix[20:18];
     wire ext_mode = epdif_dcctl_clk_pix[11];
     wire out_en = epdif_dcctl_clk_pix[10];
     wire outdbg_en = epdif_dcctl_clk_pix[8];
@@ -705,12 +708,18 @@ module mu_epdif #(
             .addrb(addrb),
             .doutb(doutb)
         );
-        assign s1_dout[(i*2*PDW)+:PDW] = douta[PDW-1:0];
-        assign s1_dout[((i*2+1)*PDW)+:PDW] = doutb[PDW-1:0];
-        if (i == 0) begin
-            assign debug_dat[13:0] = addra;
-            assign debug_dat[17:14] = douta;
+        if (PMV_EN) begin
+            assign s1_dout[(i*2*3)+:3] = (douta == 2'd1) ? (pmv_val1) : (douta == 2'd2) ? (pmv_val2) : 3'd0;
+            assign s1_dout[((i*2+1)*3)+:3] = (doutb == 2'd1) ? (pmv_val1) : (doutb == 2'd2) ? (pmv_val2) : 3'd0;
         end
+        else begin
+            assign s1_dout[(i*2*PDW)+:PDW] = douta[PDW-1:0];
+            assign s1_dout[((i*2+1)*PDW)+:PDW] = doutb[PDW-1:0];
+        end
+        // if (i == 0) begin
+        //     assign debug_dat[13:0] = addra;
+        //     assign debug_dat[17:14] = douta;
+        // end
     end endgenerate
 
     // Signal output
@@ -735,6 +744,7 @@ module mu_epdif #(
     assign epd_sdclk = out_en && ~clk_pix;
 
     assign debug_clk = clk_pix;
+    assign debug_dat[17:0] = 'd0;
     assign debug_dat[41:18] = epd_sd;
     assign debug_dat[42] = epd_sdle;
     assign debug_dat[43] = epd_gdclk;
