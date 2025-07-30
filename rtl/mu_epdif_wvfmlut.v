@@ -69,12 +69,12 @@ module mu_epdif_wvfmlut #(
 
     integer i;
     always @(*) begin
-        douta = 'bx;
-        doutb = 'bx;
+        douta = {DW{1'bx}};
+        doutb = {DW{1'bx}};
         for (i = 0; i < 4; i = i + 1) begin
-            if (bsela == i)
+            if (bsela == i[1:0])
                 douta = bram_douta[i*DW+:DW];
-            if (bselb == i)
+            if (bselb == i[1:0])
                 doutb = bram_doutb[i*DW+:DW];
         end
     end
