@@ -342,7 +342,6 @@ module mu_fifo_sync #(
         .CASCADE_HEIGHT(0),            // DECIMAL
         .DOUT_RESET_VALUE("0"),        // String
         .ECC_MODE("no_ecc"),           // String
-        .EN_SIM_ASSERT_ERR("warning"), // String
         .FIFO_MEMORY_TYPE("auto"),     // String
         .FIFO_READ_LATENCY(0),         // DECIMAL
         .FIFO_WRITE_DEPTH(DEPTH),      // DECIMAL
