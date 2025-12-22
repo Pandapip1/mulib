@@ -135,6 +135,37 @@
     input  wire                     m_axi_rvalid,\
     output wire                     m_axi_rready
 
+`define AXI_MASTER_IF_NAMED(prefix, aw, dw, idw) \
+    output wire [idw-1:0]           ``prefix``axi_awid,\
+    output wire [aw-1:0]            ``prefix``axi_awaddr,\
+    output wire [7:0]               ``prefix``axi_awlen,\
+    output wire [2:0]               ``prefix``axi_awsize,\
+    output wire [1:0]               ``prefix``axi_awburst,\
+    output wire                     ``prefix``axi_awvalid,\
+    input  wire                     ``prefix``axi_awready,\
+    output wire [dw-1:0]            ``prefix``axi_wdata,\
+    output wire [(dw/8)-1:0]        ``prefix``axi_wstrb,\
+    output wire                     ``prefix``axi_wlast,\
+    output wire                     ``prefix``axi_wvalid,\
+    input  wire                     ``prefix``axi_wready,\
+    input  wire [idw-1:0]           ``prefix``axi_bid,\
+    input  wire [1:0]               ``prefix``axi_bresp,\
+    input  wire                     ``prefix``axi_bvalid,\
+    output wire                     ``prefix``axi_bready,\
+    output wire [idw-1:0]           ``prefix``axi_arid,\
+    output wire [aw-1:0]            ``prefix``axi_araddr,\
+    output wire [7:0]               ``prefix``axi_arlen,\
+    output wire [2:0]               ``prefix``axi_arsize,\
+    output wire [1:0]               ``prefix``axi_arburst,\
+    output wire                     ``prefix``axi_arvalid,\
+    input  wire                     ``prefix``axi_arready,\
+    input  wire [idw-1:0]           ``prefix``axi_rid,\
+    input  wire [dw-1:0]            ``prefix``axi_rdata,\
+    input  wire [1:0]               ``prefix``axi_rresp,\
+    input  wire                     ``prefix``axi_rlast,\
+    input  wire                     ``prefix``axi_rvalid,\
+    output wire                     ``prefix``axi_rready
+
 `define AXI_WIRES(prefix, aw, dw, idw) \
     wire [idw-1:0]          ``prefix``axi_awid;\
     wire [aw-1:0]           ``prefix``axi_awaddr;\
