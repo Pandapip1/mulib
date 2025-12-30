@@ -47,13 +47,13 @@ module mu_dsilite #(
     input  wire         clk_pix,    // Pixel clock, 24MHz
     input  wire         rst,
     input  wire         rst_pix,
-	// APB device port for register access
+    // APB device port for register access
     /* verilator lint_off UNUSEDSIGNAL */
     `APB_SLAVE_IF,
     /* verilator lint_on UNUSEDSIGNAL */
-	// AXI host port for direct memory access
+    // AXI host port for direct memory access
     `AXI_MASTER_IF(AXI_AW, AXI_DW, 1), // Doesn't really need ID
-	// Display interface
+    // Display interface
     input  wire         dpi_ext_vsync,
     // DSI LP, to IO mux
     output reg          dsi_lp_cp,
