@@ -368,7 +368,7 @@ module mu_ddif #(
         dpi_vsync <= scan_in_vsync ^ tgen_vsync_pol;
         dpi_hsync <= scan_in_hsync ^ tgen_hsync_pol;
         dpi_enable <= scan_in_act ^ tgen_den_pol;
-        dpi_data <= scan_pixel;
+        dpi_data <= scan_in_act ? scan_pixel : 24'd0;
     end
     assign dpi_pixclk = clk_pix ^ tgen_pclk_pol;
 
