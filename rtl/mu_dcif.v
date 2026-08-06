@@ -190,7 +190,7 @@ module mu_dcif #(
     // Flop in external signals
     reg hsync;
     reg vsync;
-    reg [15:0] din;
+    (* IOB = "TRUE" *) reg [15:0] din;
     always @(posedge dvp_pclk) begin
         hsync <= dvp_hsync ^ ctl_hsync_pol;
         vsync <= dvp_vsync ^ ctl_vsync_pol;
@@ -375,13 +375,14 @@ module mu_dcif #(
     assign debug[11:0] = h_cnt[11:0];
     assign debug[23:12] = v_cnt[11:0];
     assign debug[25:24] = state;
-    assign debug[26] = dma_enable;
-    assign debug[27] = dma_trigger;
-    assign debug[28] = dma_busy;
-    assign debug[29] = fbswap_allowed;
-    assign debug[30] = fbswap_requested;
-    assign debug[31] = fbswap_done;
-    assign debug[63:32] = dcif_endaddr0_l;
+    assign debug[26] = hsync;
+    assign debug[27] = vsync;
+    assign debug[28] = dma_enable_clk_pix;
+    assign debug[29] = ctl_en;
+    assign debug[30] = pixin_valid;
+    assign debug[31] = 1'b0;
+    assign debug[47:32] = pixin_data;
+    assign debug[63:48] = 16'd0;
 
 endmodule
 
