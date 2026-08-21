@@ -26,7 +26,8 @@
 //
 module mu_ddif #(
     parameter AXI_AW = 32,
-    parameter AXI_DW = 64   // This module only works with 64-bit wide DW
+    parameter AXI_DW = 64,  // This module only works with 64-bit wide DW
+    parameter PACKED_Y4 = 0
 ) (
     input  wire         clk,        // Clock
     input  wire         clk_pix,    // Pixel clock
@@ -330,6 +331,7 @@ module mu_ddif #(
     wire [23:0] dmapix_data;
     wire dmapix_valid;
     wire dmapix_ready;
+    generate if (!PACKED_Y4) begin : gen_xrgb
     mu_widthadapt_2_to_1 #(
         .IW(48),
         .OW(24)
@@ -345,6 +347,24 @@ module mu_ddif #(
         .rd_valid(dmapix_valid),
         .rd_ready(dmapix_ready)
     );
+    end else begin : gen_y4
+        reg [63:0] word;
+        reg [4:0] remaining;
+        wire [3:0] y4 = word[3:0];
+        assign dmard_ready = (remaining == 0);
+        assign dmapix_valid = (remaining != 0);
+        assign dmapix_data = {y4, y4, y4, y4, y4, y4};
+        always @(posedge clk) begin
+            if (dmard_valid && dmard_ready) begin
+                word <= dmard_dout;
+                remaining <= 5'd16;
+            end else if (dmapix_valid && dmapix_ready) begin
+                word <= word >> 4;
+                remaining <= remaining - 1'b1;
+            end
+            if (rst) remaining <= 0;
+        end
+    end endgenerate
 
     wire [23:0] scan_pixel;
 
