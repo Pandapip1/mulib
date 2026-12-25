@@ -35,7 +35,7 @@ module mu_dbsync #(
 
     genvar i;
     generate
-        for (i = 0; i < W; i = i + 1) begin
+        for (i = 0; i < W; i = i + 1) begin : g_sync
             mu_dsync dsync (
                 .iclk(iclk),
                 .oclk(oclk),
